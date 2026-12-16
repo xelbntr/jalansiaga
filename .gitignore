@@ -1,0 +1,27 @@
+# Python / Backend
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.env
+backend/jalansiaga.db
+backend/jalansiaga.db-*
+backend/uploads/reports/
+backend/uploads/inspections/
+backend/uploads/samples/
+backend/models/*.onnx
+
+# Keep placeholder files
+!backend/models/.gitkeep
+!backend/uploads/.gitkeep
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+.vite/
+*.local
+
+# OS / Editor
+.DS_Store
+Thumbs.db
