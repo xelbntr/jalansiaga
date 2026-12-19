@@ -100,7 +100,11 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def serve_spa(full_path: str):
-            if full_path.startswith("api/") or full_path.startswith("uploads/"):
+            if (
+                full_path in {"api", "uploads"}
+                or full_path.startswith("api/")
+                or full_path.startswith("uploads/")
+            ):
                 raise HTTPException(status_code=404, detail="Not found")
             candidate = (dist_dir / full_path).resolve()
             if full_path and candidate.is_file() and candidate.is_relative_to(dist_dir.resolve()):
