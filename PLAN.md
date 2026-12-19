@@ -264,9 +264,9 @@ class DetectionResult(BaseModel):
 - [x] Initialize `frontend/` with Vite + Svelte 5 + TypeScript + Tailwind CSS + Leaflet.
 - [x] Build shared layout, typed API client, `BBoxCanvas`, `MapPicker`, Public Report + Status Tracker pages, Dashboard preview, and `/uji` interactive Backend Test Lab (20 live browser-to-API test scenarios).
 
-### Phase 3: Officer Dashboard, Verification & Calibration
-- Build Priority Queue dashboard + Leaflet overview map, Verification detail page (including manual bbox addition/rejection), Re-inspection page, and Weight Calibration page.
-- Configure Vite proxy (dev) and optional FastAPI static serving (demo mode).
+### Phase 3: Officer Dashboard, Verification & Calibration (Completed)
+- [x] Build Priority Queue dashboard + Leaflet overview map, Verification detail page (including manual bbox addition/rejection), Re-inspection page, and Weight Calibration page.
+- [x] Configure Vite proxy (dev) and optional FastAPI static serving (demo mode).
 
 ### Phase 4: End-to-End Verification
 - Run backend pytest/API checks covering detection preview, report creation, priority ranking, verification overrides, inspection logging, and weight recalculation.
