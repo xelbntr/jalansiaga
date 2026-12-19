@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getHealth } from '../api';
-  import { router } from '../router.svelte';
+  import { isOfficerPage, router } from '../router.svelte';
   import type { HealthResponse } from '../types';
 
   let health = $state<HealthResponse | null>(null);
@@ -55,7 +55,10 @@
 
     <nav class="hidden items-center gap-1 md:flex" aria-label="Navigasi utama">
       {#each navItems as item}
-        {@const active = router.current.page === item.page}
+        {@const active =
+          item.page === 'dashboard'
+            ? isOfficerPage(router.current.page)
+            : router.current.page === item.page}
         <a
           href={item.path}
           onclick={(e) => go(item.path, e)}
@@ -116,7 +119,10 @@
     <div class="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
       <div class="flex flex-col gap-1">
         {#each navItems as item}
-          {@const active = router.current.page === item.page}
+          {@const active =
+            item.page === 'dashboard'
+              ? isOfficerPage(router.current.page)
+              : router.current.page === item.page}
           <a
             href={item.path}
             onclick={(e) => go(item.path, e)}

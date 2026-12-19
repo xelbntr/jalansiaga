@@ -9,6 +9,9 @@
     showRejected?: boolean;
     highlightedIndex?: number | null;
     onSelect?: (index: number) => void;
+    drawMode?: boolean;
+    drawClass?: DamageClass;
+    onDrawBox?: (box: DetectionInput) => void;
   }
 
   let {
@@ -17,14 +20,25 @@
     showRejected = false,
     highlightedIndex = null,
     onSelect,
+    drawMode = false,
+    drawClass = 'D40',
+    onDrawBox,
   }: Props = $props();
 
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let loadedImg = $state<HTMLImageElement | null>(null);
   let loadError = $state(false);
 
+  let isDrawing = $state(false);
+  let dragStart = $state<{ x: number; y: number } | null>(null);
+  let dragCurrent = $state<{ x: number; y: number } | null>(null);
+
   function isRejected(det: BoxLike): boolean {
     return 'status' in det && det.status === 'rejected';
+  }
+
+  function isOfficerBox(det: BoxLike): boolean {
+    return 'source' in det && det.source === 'officer';
   }
 
   function renderCanvas() {
@@ -69,7 +83,8 @@
       ctx.strokeRect(x, y, bw, bh);
 
       const confPct = Math.round((det.confidence ?? 1) * 100);
-      const label = `${det.damage_class} · ${info.labelId} (${confPct}%)${rejected ? ' [Ditolak]' : ''}`;
+      const sourceLabel = isOfficerBox(det) ? '[Petugas]' : `(${confPct}%)`;
+      const label = `${det.damage_class} · ${info.labelId} ${sourceLabel}${rejected ? ' [Ditolak]' : ''}`;
       const padX = 8;
       const padY = 4;
       const textWidth = ctx.measureText(label).width;
@@ -85,6 +100,35 @@
       ctx.fillText(label, x + padX, labelY + padY);
       ctx.restore();
     });
+
+    if (drawMode && isDrawing && dragStart && dragCurrent) {
+      const info = DAMAGE_CLASS_INFO[drawClass] ?? DAMAGE_CLASS_INFO.D40;
+      const rx1 = Math.min(dragStart.x, dragCurrent.x) * w;
+      const ry1 = Math.min(dragStart.y, dragCurrent.y) * h;
+      const rw = Math.abs(dragCurrent.x - dragStart.x) * w;
+      const rh = Math.abs(dragCurrent.y - dragStart.y) * h;
+
+      ctx.save();
+      ctx.strokeStyle = info.color;
+      ctx.lineWidth = Math.max(3, w * 0.0045);
+      ctx.setLineDash([10, 5]);
+      ctx.fillStyle = `${info.color}2e`;
+      ctx.fillRect(rx1, ry1, rw, rh);
+      ctx.strokeRect(rx1, ry1, rw, rh);
+
+      const previewLabel = `Baru: ${drawClass}`;
+      const padX = 8;
+      const padY = 4;
+      const labelW = ctx.measureText(previewLabel).width + padX * 2;
+      const labelH = fontSize + padY * 2;
+      const labelY = ry1 - labelH >= 0 ? ry1 - labelH : ry1;
+      ctx.setLineDash([]);
+      ctx.fillStyle = info.color;
+      ctx.fillRect(rx1, labelY, Math.min(labelW, w - rx1), labelH);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(previewLabel, rx1 + padX, labelY + padY);
+      ctx.restore();
+    }
   }
 
   $effect(() => {
@@ -106,15 +150,83 @@
   });
 
   $effect(() => {
-    // Re-render whenever detections, showRejected, or highlightedIndex change
     detections;
     showRejected;
     highlightedIndex;
+    drawMode;
+    drawClass;
     renderCanvas();
   });
 
+  function getNormalizedCoords(event: PointerEvent): { x: number; y: number } | null {
+    if (!canvasEl) return null;
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    return { x, y };
+  }
+
+  function handlePointerDown(event: PointerEvent) {
+    if (!drawMode || !onDrawBox || !canvasEl) return;
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const pos = getNormalizedCoords(event);
+    if (!pos) return;
+    canvasEl.setPointerCapture(event.pointerId);
+    isDrawing = true;
+    dragStart = pos;
+    dragCurrent = pos;
+    renderCanvas();
+  }
+
+  function handlePointerMove(event: PointerEvent) {
+    if (!drawMode || !isDrawing) return;
+    const pos = getNormalizedCoords(event);
+    if (!pos) return;
+    dragCurrent = pos;
+    renderCanvas();
+  }
+
+  function handlePointerUp(event: PointerEvent) {
+    if (!drawMode || !isDrawing) return;
+    const pos = getNormalizedCoords(event) ?? dragCurrent;
+    if (canvasEl?.hasPointerCapture(event.pointerId)) {
+      canvasEl.releasePointerCapture(event.pointerId);
+    }
+
+    if (dragStart && pos && onDrawBox) {
+      const x1 = Number(Math.min(dragStart.x, pos.x).toFixed(4));
+      const y1 = Number(Math.min(dragStart.y, pos.y).toFixed(4));
+      const x2 = Number(Math.max(dragStart.x, pos.x).toFixed(4));
+      const y2 = Number(Math.max(dragStart.y, pos.y).toFixed(4));
+      if (x2 - x1 >= 0.015 && y2 - y1 >= 0.015) {
+        onDrawBox({
+          damage_class: drawClass,
+          confidence: 1.0,
+          x1,
+          y1,
+          x2,
+          y2,
+        });
+      }
+    }
+
+    isDrawing = false;
+    dragStart = null;
+    dragCurrent = null;
+    renderCanvas();
+  }
+
+  function handlePointerCancel() {
+    if (!isDrawing) return;
+    isDrawing = false;
+    dragStart = null;
+    dragCurrent = null;
+    renderCanvas();
+  }
+
   function handleCanvasClick(event: MouseEvent) {
-    if (!onSelect || !canvasEl) return;
+    if (drawMode || !onSelect || !canvasEl) return;
     const rect = canvasEl.getBoundingClientRect();
     const nx = (event.clientX - rect.left) / rect.width;
     const ny = (event.clientY - rect.top) / rect.height;
@@ -149,7 +261,15 @@
       <canvas
         bind:this={canvasEl}
         onclick={handleCanvasClick}
-        class="block h-auto w-full {onSelect ? 'cursor-pointer' : ''}"
+        onpointerdown={handlePointerDown}
+        onpointermove={handlePointerMove}
+        onpointerup={handlePointerUp}
+        onpointercancel={handlePointerCancel}
+        class="block h-auto w-full {drawMode
+          ? 'cursor-crosshair touch-none select-none'
+          : onSelect
+            ? 'cursor-pointer'
+            : ''}"
       ></canvas>
     {/if}
   </div>
