@@ -13,7 +13,7 @@ flowchart LR
         Train --> Export["Export ONNX (nms=False)"]
     end
 
-    Export -- "Copy .onnx (~6-25 MB)" --> Models["backend/models/yolo26.onnx"]
+    Export -- "Copy .onnx (~10-40 MB)" --> Models["backend/models/yolo26.onnx"]
 
     subgraph Laptop["Demo Laptop (CPU-Only Localhost)"]
         UI["Svelte 5 + Vite + Tailwind + Leaflet"] <-- "REST JSON / Multipart" --> API["FastAPI Backend"]
@@ -275,5 +275,5 @@ class DetectionResult(BaseModel):
 - [x] Verify the full Svelte frontend + FastAPI stack end-to-end in a real browser.
 
 ### Phase 5: RTX 5060 Ti YOLO26 Training & ONNX Handoff (Scripts Ready)
-- [x] Scaffold lightweight `training/` pipeline (`prepare_dataset.py`, `train_yolo26.py`, `export_onnx.py`, `requirements.txt`, `README.md`) targeting a zero-copy 640px RDD2022 subset (~6–12 GB peak disk, 4-class `0: D00, 1: D10, 2: D20, 3: D40`).
-- [ ] Run `yolo26n.pt` training on RTX 5060 Ti (CUDA 12.8+), verify on held-out split + Indonesian road photos, export ONNX to `backend/models/yolo26.onnx`, and confirm `active_engine: "yolo26-onnx"`.
+- [x] Scaffold lightweight `training/` pipeline (`prepare_dataset.py`, `train_yolo26.py`, `export_onnx.py`, `requirements.txt`, `README.md`) targeting a zero-copy India + Japan + Czech RDD2022 subset (~12–15 GB peak temporary disk, 4-class `0: D00, 1: D10, 2: D20, 3: D40`).
+- [ ] Run `yolo26s.pt` training on RTX 5060 Ti (CUDA 12.8+, `batch=32`, `epochs=60`), evaluate on held-out `test.txt` + Indonesian road photos, export ONNX to `backend/models/yolo26.onnx` (~38 MB), and confirm `active_engine: "yolo26-onnx"`.
