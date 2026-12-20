@@ -1,0 +1,13 @@
+# Install PyTorch CUDA 12.8 FIRST for RTX 5060 Ti (Blackwell sm_120):
+#   uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+#
+# Then install the rest:
+#   uv pip install -r requirements.txt
+
+ultralytics>=8.4.0
+onnx>=1.16
+onnxslim>=0.1.35
+onnxruntime>=1.19
+pillow>=10.4
+pyyaml>=6.0
+numpy>=1.26
