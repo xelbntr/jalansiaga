@@ -11,7 +11,7 @@ description: JalanSiaga project ruleset, approved tech stack, architecture bound
 ## 1. Project Identity & Goal
 - **Project:** JalanSiaga — AI-powered road damage detection and preventive maintenance prioritization web application (PBL Artificial Intelligence, aligned with SDG 9).
 - **Hardware Split:**
-  - **Training:** Executed separately on a desktop GPU (**RTX 5060 Ti**, PyTorch with CUDA 12.8+ for Blackwell `sm_120`) using the **RDD2022** dataset.
+  - **Training:** Executed separately on a desktop GPU (**RTX 5060 Ti**, PyTorch with CUDA 13.2+ for Blackwell `sm_120`) using the **RDD2022** dataset.
   - **Runtime / Demo:** Runs locally on a **laptop (CPU-only)** with zero mandatory cloud or paid hosting dependencies.
 
 ## 2. Approved Tech Stack
