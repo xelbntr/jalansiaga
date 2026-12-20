@@ -80,10 +80,12 @@ jalansiaga/
 │   ├── models/                   # Place yolo26n.onnx / yolo26s.onnx here
 │   ├── uploads/                  # Stored road photos & follow-up photos
 │   └── pyproject.toml
-└── training/                     # (Phase 5) RTX 5060 Ti RDD2022 training scripts
-    ├── prepare_rdd2022.py
-    ├── train_yolo26.py
-    └── export_onnx.py
+└── training/                     # (Phase 5) RTX 5060 Ti lightweight YOLO26 training scripts
+    ├── README.md
+    ├── requirements.txt
+    ├── prepare_dataset.py        # Zero-copy YOLO/VOC -> 4-class RDD2022 light split
+    ├── train_yolo26.py           # CUDA 12.8 YOLO26n/s training wrapper
+    └── export_onnx.py            # NMS-free ONNX export, shape check & backend install
 ```
 
 ---
@@ -268,10 +270,10 @@ class DetectionResult(BaseModel):
 - [x] Build Priority Queue dashboard + Leaflet overview map, Verification detail page (including manual bbox addition/rejection), Re-inspection page, and Weight Calibration page.
 - [x] Configure Vite proxy (dev) and optional FastAPI static serving (demo mode).
 
-### Phase 4: End-to-End Verification
-- Run backend pytest/API checks covering detection preview, report creation, priority ranking, verification overrides, inspection logging, and weight recalculation.
-- Verify the full Svelte frontend + FastAPI stack end-to-end in a real browser.
+### Phase 4: End-to-End Verification (Completed)
+- [x] Run backend pytest/API checks covering detection preview, report creation, priority ranking, verification overrides, inspection logging, and weight recalculation.
+- [x] Verify the full Svelte frontend + FastAPI stack end-to-end in a real browser.
 
-### Phase 5: RTX 5060 Ti YOLO26 Training & ONNX Handoff (After Website MVP)
-- Prepare `training/` scripts for RDD2022 → 4-class YOLO format (`0: D00, 1: D10, 2: D20, 3: D40`).
-- Train `yolo26n.pt` and `yolo26s.pt` on RTX 5060 Ti (CUDA 12.8+), evaluate on held-out RDD2022 test split + real Indonesian road photos, export `nms=False` ONNX, drop into `backend/models/yolo26.onnx`, and switch `ENGINE_MODE=onnx`.
+### Phase 5: RTX 5060 Ti YOLO26 Training & ONNX Handoff (Scripts Ready)
+- [x] Scaffold lightweight `training/` pipeline (`prepare_dataset.py`, `train_yolo26.py`, `export_onnx.py`, `requirements.txt`, `README.md`) targeting a zero-copy 640px RDD2022 subset (~6–12 GB peak disk, 4-class `0: D00, 1: D10, 2: D20, 3: D40`).
+- [ ] Run `yolo26n.pt` training on RTX 5060 Ti (CUDA 12.8+), verify on held-out split + Indonesian road photos, export ONNX to `backend/models/yolo26.onnx`, and confirm `active_engine: "yolo26-onnx"`.
