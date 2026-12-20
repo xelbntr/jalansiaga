@@ -11,7 +11,7 @@ End-to-end guide to train a **4-class `yolo26s`** road damage detector (`D00`, `
 ---
 
 ### Prerequisites (Check Once on Your Desktop)
-- **NVIDIA Driver:** `576.02+` (any current Game Ready / Studio driver supporting RTX 5060 Ti / Blackwell `sm_120`). Verify with `nvidia-smi`.
+- **NVIDIA Driver:** Current driver supporting **CUDA 13.2+** and RTX 5060 Ti / Blackwell `sm_120`. Verify `CUDA Version: 13.2` (or newer) in the top-right corner of `nvidia-smi`.
 - **Disk free space:** ~12–15 GB free on the drive holding this repo.
 - **Tools:** `uv` installed (`uv` will automatically fetch Python 3.12 even if your system uses a newer Python).
 
@@ -26,8 +26,8 @@ cd training
 uv venv --python 3.12
 .\.venv\Scripts\Activate.ps1
 
-# 1. Install PyTorch CUDA 12.8 FIRST (for RTX 5060 Ti / Blackwell sm_120)
-uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+# 1. Install PyTorch CUDA 13.2 FIRST (for RTX 5060 Ti / Blackwell sm_120)
+uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu132
 
 # 2. Install Ultralytics + ONNX export/verification packages
 uv pip install -r requirements.txt
@@ -41,7 +41,7 @@ Verify CUDA **and** real `sm_120` kernel execution (also confirms `requirements.
 python -c "import torch; x = torch.randn(2, device='cuda') * 2; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0), torch.cuda.get_device_capability(0), x.device)"
 ```
 
-Expected output: CUDA build `12.8` (or newer), `NVIDIA GeForce RTX 5060 Ti`, `(12, 0)`, `cuda:0`.
+Expected output: CUDA build `13.2` (or newer), `NVIDIA GeForce RTX 5060 Ti`, `(12, 0)`, `cuda:0`.
 
 ---
 

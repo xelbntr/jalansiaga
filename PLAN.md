@@ -84,7 +84,7 @@ jalansiaga/
     ├── README.md
     ├── requirements.txt
     ├── prepare_dataset.py        # Zero-copy YOLO/VOC -> 4-class RDD2022 light split
-    ├── train_yolo26.py           # CUDA 12.8 YOLO26n/s training wrapper
+    ├── train_yolo26.py           # CUDA 13.2 YOLO26n/s training wrapper
     └── export_onnx.py            # NMS-free ONNX export, shape check & backend install
 ```
 
@@ -276,4 +276,4 @@ class DetectionResult(BaseModel):
 
 ### Phase 5: RTX 5060 Ti YOLO26 Training & ONNX Handoff (Scripts Ready)
 - [x] Scaffold lightweight `training/` pipeline (`prepare_dataset.py`, `train_yolo26.py`, `export_onnx.py`, `requirements.txt`, `README.md`) targeting a zero-copy India + Japan + Czech RDD2022 subset (~12–15 GB peak temporary disk, 4-class `0: D00, 1: D10, 2: D20, 3: D40`).
-- [ ] Run `yolo26s.pt` training on RTX 5060 Ti (CUDA 12.8+, `batch=32`, `epochs=60`), evaluate on held-out `test.txt` + Indonesian road photos, export ONNX to `backend/models/yolo26.onnx` (~38 MB), and confirm `active_engine: "yolo26-onnx"`.
+- [ ] Run `yolo26s.pt` training on RTX 5060 Ti (CUDA 13.2+, `batch=32`, `epochs=60`), evaluate on held-out `test.txt` + Indonesian road photos, export ONNX to `backend/models/yolo26.onnx` (~38 MB), and confirm `active_engine: "yolo26-onnx"`.

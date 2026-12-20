@@ -1,4 +1,4 @@
-"""Fast, lightweight YOLO26 training script tuned for RTX 5060 Ti (CUDA 12.8+)."""
+"""Fast, lightweight YOLO26 training script tuned for RTX 5060 Ti (CUDA 13.2+)."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ def _preflight_cuda_check() -> str:
     if not torch.cuda.is_available():
         print(
             "WARNING: CUDA is NOT available — training on CPU will be very slow.\n"
-            "On RTX 5060 Ti (sm_120), install CUDA 12.8 wheels:\n"
-            "  uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128",
+            "On RTX 5060 Ti (sm_120), install CUDA 13.2 wheels:\n"
+            "  uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu132",
             file=sys.stderr,
         )
         return "cpu"
