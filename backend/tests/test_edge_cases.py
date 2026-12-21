@@ -59,10 +59,10 @@ def test_compute_auto_severity_empty_and_all_rejected() -> None:
 @pytest.mark.parametrize(
     "damage_class,expected_min_factor,expected_tier",
     [
-        ("D00", 0.50, "rendah"),
-        ("D10", 0.60, "sedang"),
-        ("D20", 0.85, "berat"),
-        ("D40", 1.00, "berat"),
+        ("D00", 0.42, "rendah"),
+        ("D10", 0.50, "sedang"),
+        ("D20", 0.66, "sedang"),
+        ("D40", 0.80, "berat"),
     ],
 )
 def test_compute_auto_severity_each_rdd_class(
@@ -84,9 +84,9 @@ def test_compute_auto_severity_caps_count_and_area_bonuses() -> None:
         SimpleNamespace(damage_class="D00", x1=0.0, y1=0.0, x2=1.0, y2=1.0, status="active")
         for _ in range(10)
     ]
-    # max_base=0.50 + count_bonus cap 0.12 + area_bonus cap 0.15 = 0.77 -> sedang
+    # max_base=0.30 + conf_bonus 0.12 + area_bonus cap 0.14 + count_bonus cap 0.12 = 0.68 -> sedang
     factor, tier = compute_auto_severity(many_large_d00)
-    assert factor == 0.77
+    assert factor == 0.68
     assert tier == "sedang"
 
 
