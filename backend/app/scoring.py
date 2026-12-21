@@ -15,22 +15,22 @@ DAMAGE_CLASS_META: dict[str, dict[str, Any]] = {
     "D40": {
         "label_en": "Pothole",
         "label_id": "Lubang Jalan",
-        "base_weight": 1.00,
+        "base_weight": 0.68,
     },
     "D20": {
         "label_en": "Alligator Crack",
         "label_id": "Retak Kulit Buaya",
-        "base_weight": 0.85,
+        "base_weight": 0.54,
     },
     "D10": {
         "label_en": "Transverse Crack",
         "label_id": "Retak Melintang",
-        "base_weight": 0.60,
+        "base_weight": 0.38,
     },
     "D00": {
         "label_en": "Longitudinal Crack",
         "label_id": "Retak Memanjang",
-        "base_weight": 0.50,
+        "base_weight": 0.30,
     },
 }
 
@@ -69,26 +69,32 @@ class PriorityBreakdown:
 
 def compute_auto_severity(detections: Sequence[Any]) -> tuple[float, SeverityLevel]:
     """Compute severity factor [0, 1] and label from active damage detections."""
-    active = [d for d in detections if getattr(d, "status", "active") == "active"]
+    active = [
+        d
+        for d in detections
+        if getattr(d, "status", "active") == "active" and d.damage_class in DAMAGE_CLASS_META
+    ]
     if not active:
         return 0.20, "rendah"
 
-    max_base = max(
-        float(DAMAGE_CLASS_META[d.damage_class]["base_weight"])
+    max_base = max(float(DAMAGE_CLASS_META[d.damage_class]["base_weight"]) for d in active)
+    top_conf = max(
+        float(getattr(d, "confidence", 1.0))
         for d in active
-        if d.damage_class in DAMAGE_CLASS_META
+        if float(DAMAGE_CLASS_META[d.damage_class]["base_weight"]) == max_base
     )
+    conf_bonus = 0.12 * max(0.0, min(1.0, top_conf))
     total_area = sum(
         max(0.0, float(d.x2) - float(d.x1)) * max(0.0, float(d.y2) - float(d.y1))
         for d in active
     )
+    area_bonus = min(0.14, total_area * 0.45)
     count_bonus = min(0.12, 0.04 * max(0, len(active) - 1))
-    area_bonus = min(0.15, total_area * 0.50)
-    factor = min(1.0, round(max_base + count_bonus + area_bonus, 4))
+    factor = min(1.0, round(max_base + conf_bonus + area_bonus + count_bonus, 4))
 
-    if factor >= 0.80:
+    if factor >= 0.78:
         tier: SeverityLevel = "berat"
-    elif factor >= 0.55:
+    elif factor >= 0.48:
         tier = "sedang"
     else:
         tier = "rendah"

@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     engine_mode: Literal["mock", "onnx", "auto"] = "auto"
     model_path: Path = BASE_DIR / "models" / "yolo26.onnx"
     confidence_threshold: float = 0.25
+    class_confidence_thresholds: dict[str, float] = {
+        "D00": 0.36,
+        "D10": 0.34,
+        "D20": 0.32,
+        "D40": 0.25,
+    }
+    nested_crack_containment_threshold: float = 0.70
     database_url: str = f"sqlite:///{(BASE_DIR / 'jalansiaga.db').as_posix()}"
     uploads_dir: Path = BASE_DIR / "uploads"
     frontend_dist_dir: Path = BASE_DIR.parent / "frontend" / "dist"

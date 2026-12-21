@@ -33,10 +33,10 @@
   };
 
   const DAMAGE_BASE_WEIGHTS: Record<string, number> = {
-    D40: 1.0,
-    D20: 0.85,
-    D10: 0.6,
-    D00: 0.5,
+    D40: 0.68,
+    D20: 0.54,
+    D10: 0.38,
+    D00: 0.3,
   };
 
   let savedConfig = $state<PriorityConfigOut | null>(null);

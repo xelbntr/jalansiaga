@@ -42,6 +42,8 @@ def create_detector(settings: Settings) -> tuple[RoadDamageDetector, EngineStatu
         detector = Yolo26OnnxDetector(
             model_path=settings.model_path,
             confidence_threshold=settings.confidence_threshold,
+            class_confidence_thresholds=settings.class_confidence_thresholds,
+            nested_containment_threshold=settings.nested_crack_containment_threshold,
         )
         return detector, EngineStatus(
             configured_mode=mode,
@@ -57,6 +59,8 @@ def create_detector(settings: Settings) -> tuple[RoadDamageDetector, EngineStatu
             detector = Yolo26OnnxDetector(
                 model_path=settings.model_path,
                 confidence_threshold=settings.confidence_threshold,
+                class_confidence_thresholds=settings.class_confidence_thresholds,
+                nested_containment_threshold=settings.nested_crack_containment_threshold,
             )
             return detector, EngineStatus(
                 configured_mode=mode,

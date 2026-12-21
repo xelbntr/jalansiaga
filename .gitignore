@@ -11,6 +11,7 @@ backend/uploads/reports/
 backend/uploads/inspections/
 backend/uploads/samples/
 backend/models/*.onnx
+!backend/models/yolo26.onnx
 
 # Keep placeholder files
 !backend/models/.gitkeep
