@@ -9,11 +9,6 @@ from sqlmodel import Session, SQLModel, create_engine
 from app.models import PriorityConfig
 
 
-HARDCODED_LOCKED_TRACKING_CODES: tuple[str, ...] = tuple(
-    f"JS-2026-{i:04d}" for i in range(1, 12)
-)
-
-
 def create_db_engine(database_url: str) -> Engine:
     """Create a SQLite engine with foreign key enforcement enabled."""
     connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
@@ -50,19 +45,17 @@ def init_db(engine: Engine) -> None:
                     "WHERE updated_at IS NULL AND (resolved_at IS NOT NULL OR verified_at IS NOT NULL)"
                 )
             )
-            placeholders = ", ".join(
-                f":code_{idx}" for idx in range(len(HARDCODED_LOCKED_TRACKING_CODES))
-            )
-            params = {
-                f"code_{idx}": code
-                for idx, code in enumerate(HARDCODED_LOCKED_TRACKING_CODES)
-            }
             conn.execute(
                 text(
-                    f"UPDATE reports SET is_sample = 1 "
-                    f"WHERE tracking_code IN ({placeholders}) AND is_sample = 0"
-                ),
-                params,
+                    "UPDATE reports SET is_sample = 1 "
+                    "WHERE image_path LIKE 'samples/%' AND is_sample = 0"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE reports SET is_sample = 0 "
+                    "WHERE image_path NOT LIKE 'samples/%' AND is_sample = 1"
+                )
             )
     with Session(engine) as session:
         config = session.get(PriorityConfig, 1)
