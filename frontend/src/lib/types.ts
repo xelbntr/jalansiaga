@@ -70,11 +70,6 @@ export interface InspectionOut {
   inspector_name: string | null;
   notes: string | null;
   is_overdue: boolean;
-  report_tracking_code: string | null;
-  report_address: string | null;
-  report_status: string | null;
-  report_priority_tier: string | null;
-  report_priority_score: number | null;
 }
 
 export interface ReportSummaryOut {
@@ -152,17 +147,6 @@ export interface ReportTrackOut {
   inspections: InspectionOut[];
 }
 
-export interface ReportStatsOut {
-  total_reports: number;
-  active_reports: number;
-  critical_count: number;
-  pending_verification_count: number;
-  overdue_inspections_count: number;
-  by_tier: Record<string, number>;
-  by_damage_class: Record<string, number>;
-  by_status: Record<string, number>;
-}
-
 export interface ReportVerifyRequest {
   verified_severity?: SeverityLevel | null;
   clear_verified_severity?: boolean;
@@ -174,27 +158,6 @@ export interface ReportVerifyRequest {
   restored_detection_ids?: number[];
   deleted_detection_ids?: number[];
   added_detections?: DetectionInput[];
-}
-
-export interface PriorityConfigOut {
-  id: number;
-  weight_severity: number;
-  weight_traffic: number;
-  weight_age: number;
-  age_cap_days: number;
-  updated_at: string;
-}
-
-export interface PriorityConfigUpdate {
-  weight_severity: number;
-  weight_traffic: number;
-  weight_age: number;
-  age_cap_days: number;
-}
-
-export interface PriorityConfigUpdateResponse {
-  config: PriorityConfigOut;
-  recalculated_count: number;
 }
 
 export const DAMAGE_CLASS_INFO: Record<

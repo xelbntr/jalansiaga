@@ -2,12 +2,7 @@ import type {
   DetectPreviewResponse,
   DetectionInput,
   HealthResponse,
-  InspectionOut,
-  PriorityConfigOut,
-  PriorityConfigUpdate,
-  PriorityConfigUpdateResponse,
   ReportDetailOut,
-  ReportStatsOut,
   ReportSummaryOut,
   ReportTrackOut,
   ReportVerifyRequest,
@@ -117,10 +112,6 @@ export function listReports(params: ListReportsParams = {}): Promise<ReportSumma
   return requestJson<ReportSummaryOut[]>(`/api/reports${qs ? `?${qs}` : ''}`);
 }
 
-export function getReportStats(): Promise<ReportStatsOut> {
-  return requestJson<ReportStatsOut>('/api/reports/stats');
-}
-
 export function trackReport(code: string): Promise<ReportTrackOut> {
   return requestJson<ReportTrackOut>(
     `/api/reports/track/${encodeURIComponent(code.trim())}`,
@@ -137,68 +128,6 @@ export function verifyReport(
 ): Promise<ReportDetailOut> {
   return requestJson<ReportDetailOut>(`/api/reports/${reportId}/verify`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-}
-
-export interface UpsertInspectionPayload {
-  inspectionId?: number;
-  scheduledDate?: string;
-  completedDate?: string;
-  conditionStatus?: string;
-  inspectorName?: string;
-  notes?: string;
-  followupImage?: File;
-}
-
-export function upsertInspection(
-  reportId: number,
-  payload: UpsertInspectionPayload,
-): Promise<InspectionOut> {
-  const form = new FormData();
-  if (payload.inspectionId !== undefined) {
-    form.append('inspection_id', String(payload.inspectionId));
-  }
-  if (payload.scheduledDate) {
-    form.append('scheduled_date', payload.scheduledDate);
-  }
-  if (payload.completedDate) {
-    form.append('completed_date', payload.completedDate);
-  }
-  if (payload.conditionStatus) {
-    form.append('condition_status', payload.conditionStatus);
-  }
-  if (payload.inspectorName) {
-    form.append('inspector_name', payload.inspectorName);
-  }
-  if (payload.notes) {
-    form.append('notes', payload.notes);
-  }
-  if (payload.followupImage) {
-    form.append('followup_image', payload.followupImage);
-  }
-  return requestJson<InspectionOut>(`/api/reports/${reportId}/inspections`, {
-    method: 'POST',
-    body: form,
-  });
-}
-
-export function listInspections(
-  filter: 'all' | 'upcoming' | 'overdue' | 'completed' = 'all',
-): Promise<InspectionOut[]> {
-  return requestJson<InspectionOut[]>(`/api/inspections?filter=${filter}`);
-}
-
-export function getPrioritySettings(): Promise<PriorityConfigOut> {
-  return requestJson<PriorityConfigOut>('/api/settings/priority');
-}
-
-export function updatePrioritySettings(
-  payload: PriorityConfigUpdate,
-): Promise<PriorityConfigUpdateResponse> {
-  return requestJson<PriorityConfigUpdateResponse>('/api/settings/priority', {
-    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });

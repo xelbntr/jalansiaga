@@ -756,18 +756,11 @@
             <h2 class="text-base font-bold text-slate-900">
               Riwayat Inspeksi Ulang ({report.inspections.length})
             </h2>
-            <button
-              type="button"
-              onclick={() => router.navigate('/dashboard/inspeksi')}
-              class="text-xs font-semibold text-amber-700 hover:text-amber-800"
-            >
-              Kelola Inspeksi &rarr;
-            </button>
           </div>
 
           {#if report.inspections.length === 0}
             <p class="text-xs text-slate-500">
-              Belum ada jadwal inspeksi ulang. Isi tanggal inspeksi di form atas atau buka halaman Jadwal Inspeksi.
+              Belum ada jadwal inspeksi ulang. Isi tanggal inspeksi di form atas untuk menjadwalkan.
             </p>
           {:else}
             <div class="space-y-3">

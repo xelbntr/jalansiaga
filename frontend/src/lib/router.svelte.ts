@@ -1,11 +1,4 @@
-export type PageId =
-  | 'report'
-  | 'track'
-  | 'testlab'
-  | 'dashboard'
-  | 'report_detail'
-  | 'inspections'
-  | 'settings';
+export type PageId = 'report' | 'track' | 'dashboard' | 'report_detail';
 
 export interface RouteMatch {
   pathname: string;
@@ -15,12 +8,7 @@ export interface RouteMatch {
 }
 
 export function isOfficerPage(page: PageId): boolean {
-  return (
-    page === 'dashboard' ||
-    page === 'report_detail' ||
-    page === 'inspections' ||
-    page === 'settings'
-  );
+  return page === 'dashboard' || page === 'report_detail';
 }
 
 function parseLocation(pathname: string, search = ''): RouteMatch {
@@ -35,9 +23,6 @@ function parseLocation(pathname: string, search = ''): RouteMatch {
     const code = decodeURIComponent(normalized.slice('/lacak/'.length));
     return { pathname: normalized, query: search, page: 'track', param: code || null };
   }
-  if (normalized === '/uji') {
-    return { pathname: '/uji', query: search, page: 'testlab', param: null };
-  }
   if (normalized === '/dashboard') {
     return { pathname: '/dashboard', query: search, page: 'dashboard', param: null };
   }
@@ -49,12 +34,6 @@ function parseLocation(pathname: string, search = ''): RouteMatch {
       page: 'report_detail',
       param: detailMatch[1],
     };
-  }
-  if (normalized === '/dashboard/inspeksi') {
-    return { pathname: '/dashboard/inspeksi', query: search, page: 'inspections', param: null };
-  }
-  if (normalized === '/dashboard/pengaturan') {
-    return { pathname: '/dashboard/pengaturan', query: search, page: 'settings', param: null };
   }
   if (normalized.startsWith('/dashboard/')) {
     return { pathname: normalized, query: search, page: 'dashboard', param: null };

@@ -95,11 +95,6 @@ class InspectionOut(BaseModel):
     inspector_name: Optional[str] = None
     notes: Optional[str] = None
     is_overdue: bool = False
-    report_tracking_code: Optional[str] = None
-    report_address: Optional[str] = None
-    report_status: Optional[str] = None
-    report_priority_tier: Optional[str] = None
-    report_priority_score: Optional[float] = None
 
 
 class ReportSummaryOut(BaseModel):
@@ -177,17 +172,6 @@ class ReportTrackOut(BaseModel):
     inspections: list[InspectionOut]
 
 
-class ReportStatsOut(BaseModel):
-    total_reports: int
-    active_reports: int
-    critical_count: int
-    pending_verification_count: int
-    overdue_inspections_count: int
-    by_tier: dict[str, int]
-    by_damage_class: dict[str, int]
-    by_status: dict[str, int]
-
-
 class ReportVerifyRequest(BaseModel):
     verified_severity: Optional[SeverityLevel] = None
     clear_verified_severity: bool = False
@@ -199,39 +183,3 @@ class ReportVerifyRequest(BaseModel):
     restored_detection_ids: list[int] = Field(default_factory=list)
     deleted_detection_ids: list[int] = Field(default_factory=list)
     added_detections: list[DetectionInput] = Field(default_factory=list)
-
-
-class PriorityConfigOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    weight_severity: float
-    weight_traffic: float
-    weight_age: float
-    age_cap_days: int
-    updated_at: datetime
-
-
-class PriorityConfigUpdate(BaseModel):
-    weight_severity: float = Field(ge=0.0, le=1.0)
-    weight_traffic: float = Field(ge=0.0, le=1.0)
-    weight_age: float = Field(ge=0.0, le=1.0)
-    age_cap_days: int = Field(default=30, ge=1, le=365)
-
-    @model_validator(mode="after")
-    def _validate_weights_sum(self) -> "PriorityConfigUpdate":
-        total = self.weight_severity + self.weight_traffic + self.weight_age
-        if total < 0.99 or total > 1.01:
-            raise ValueError(
-                f"Priority weights must sum to 1.0 (got {total:.4f})"
-            )
-        # Normalize minor floating-point rounding drift to exact 1.0.
-        self.weight_severity = round(self.weight_severity / total, 4)
-        self.weight_traffic = round(self.weight_traffic / total, 4)
-        self.weight_age = round(1.0 - self.weight_severity - self.weight_traffic, 4)
-        return self
-
-
-class PriorityConfigUpdateResponse(BaseModel):
-    config: PriorityConfigOut
-    recalculated_count: int

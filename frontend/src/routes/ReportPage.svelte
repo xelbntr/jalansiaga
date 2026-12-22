@@ -55,7 +55,44 @@
     }
   }
 
+  const SUPPORTED_IMAGE_TYPES = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/bmp',
+    'image/gif',
+  ]);
+  const SUPPORTED_IMAGE_EXT = /\.(jpe?g|png|webp|bmp|gif)$/i;
+
+  function isSupportedImageFile(file: File | null | undefined): file is File {
+    if (!file) return false;
+    const mime = file.type.trim().toLowerCase();
+    if (mime) {
+      return SUPPORTED_IMAGE_TYPES.has(mime);
+    }
+    return SUPPORTED_IMAGE_EXT.test(file.name);
+  }
+
+  function normalizePastedImage(file: File): File {
+    if (file.name && file.name.trim()) return file;
+    const mime = file.type.trim().toLowerCase();
+    const ext =
+      mime === 'image/jpeg'
+        ? 'jpg'
+        : mime === 'image/webp'
+          ? 'webp'
+          : mime === 'image/gif'
+            ? 'gif'
+            : mime === 'image/bmp'
+              ? 'bmp'
+              : 'png';
+    return new File([file], `pasted-image-${Date.now()}.${ext}`, {
+      type: mime || 'image/png',
+    });
+  }
+
   function setPhotoFile(file: File) {
+    if (!isSupportedImageFile(file)) return;
     if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
     selectedFile = file;
     previewObjectUrl = URL.createObjectURL(file);
@@ -67,18 +104,48 @@
   function handleFileChange(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
-    if (file) {
-      setPhotoFile(file);
+    if (!isSupportedImageFile(file)) {
+      input.value = '';
+      return;
     }
+    setPhotoFile(file);
   }
 
   function handleDrop(event: DragEvent) {
     event.preventDefault();
     dragActive = false;
-    const file = event.dataTransfer?.files?.[0];
-    if (file) {
-      setPhotoFile(file);
+    const files = event.dataTransfer?.files;
+    if (!files || files.length === 0) return;
+    const imageFile = Array.from(files).find((f) => isSupportedImageFile(f));
+    if (imageFile) {
+      setPhotoFile(imageFile);
     }
+  }
+
+  function handlePaste(event: ClipboardEvent) {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+
+    let imageFile: File | null = null;
+    if (clipboard.items && clipboard.items.length > 0) {
+      for (const item of Array.from(clipboard.items)) {
+        if (item.kind === 'file') {
+          const candidate = item.getAsFile();
+          if (isSupportedImageFile(candidate)) {
+            imageFile = candidate;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!imageFile && clipboard.files && clipboard.files.length > 0) {
+      imageFile = Array.from(clipboard.files).find((f) => isSupportedImageFile(f)) ?? null;
+    }
+
+    if (!imageFile) return;
+    event.preventDefault();
+    setPhotoFile(normalizePastedImage(imageFile));
   }
 
   async function handleSamplePreset(presetId: SamplePresetId) {
@@ -161,36 +228,17 @@
   }
 </script>
 
+<svelte:window onpaste={handlePaste} />
+
 <section class="space-y-6">
   <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-    <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-      <div>
-        <span class="inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">
-          Pelaporan Publik · Berbasis AI &amp; SDG 9
-        </span>
-        <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          Lapor Kerusakan Jalan
-        </h1>
-        <p class="mt-1 max-w-2xl text-sm text-slate-600">
-          Unggah foto permukaan jalan untuk mendeteksi lubang atau retakan secara otomatis, lalu tandai lokasi agar petugas dapat memprioritaskan pemeliharaan preventif.
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onclick={() => router.navigate('/lacak')}
-          class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          Lacak Kode Laporan
-        </button>
-        <button
-          type="button"
-          onclick={() => router.navigate('/uji')}
-          class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
-        >
-          Buka Lab Uji API
-        </button>
-      </div>
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+        Lapor Kerusakan Jalan
+      </h1>
+      <p class="mt-1 max-w-2xl text-sm text-slate-600">
+        Unggah foto permukaan jalan untuk mendeteksi lubang atau retakan secara otomatis, lalu tandai lokasi agar petugas dapat memprioritaskan pemeliharaan preventif.
+      </p>
     </div>
   </div>
 
@@ -269,11 +317,6 @@
       <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-base font-bold text-slate-900">1. Foto Jalan &amp; Pratinjau AI</h2>
-          {#if previewResult}
-            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-700">
-              {previewResult.engine} · {previewResult.inference_ms} ms
-            </span>
-          {/if}
         </div>
 
         <div
@@ -293,12 +336,12 @@
             bind:this={fileInputEl}
             id="photo-upload-input"
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/bmp,image/gif"
             onchange={handleFileChange}
             class="sr-only"
           />
           <p class="text-sm font-medium text-slate-700">
-            Seret &amp; lepas foto kerusakan jalan di sini, atau
+            Seret &amp; lepas, tempel (Ctrl+V), atau pilih foto kerusakan jalan
           </p>
           <label
             for="photo-upload-input"
@@ -383,7 +426,7 @@
         {/if}
 
         <p class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
-          Catatan: Hasil deteksi AI bersifat pendukung keputusan (*decision support*) dan akan diverifikasi lebih lanjut oleh petugas lapangan.
+          Catatan: Hasil deteksi AI bersifat pendukung keputusan dan akan diverifikasi lebih lanjut oleh petugas lapangan.
         </p>
       </div>
     </div>

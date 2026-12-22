@@ -18,14 +18,12 @@ from app.schemas import (
     InspectionOut,
     PriorityBreakdownOut,
     ReportDetailOut,
-    ReportStatsOut,
     ReportSummaryOut,
     ReportTrackOut,
     ReportVerifyRequest,
 )
 from app.scoring import (
     ACTIVE_STATUSES,
-    ALL_STATUSES,
     apply_priority_to_report,
     compute_priority,
 )
@@ -59,9 +57,7 @@ def _generate_tracking_code(session: Session, year: int) -> str:
     return f"{prefix}{max_seq + 1:04d}"
 
 
-def _build_inspection_out(
-    inspection: Inspection, report: Report, today: date
-) -> InspectionOut:
+def _build_inspection_out(inspection: Inspection, today: date) -> InspectionOut:
     is_overdue = (
         inspection.completed_date is None and inspection.scheduled_date < today
     )
@@ -75,11 +71,6 @@ def _build_inspection_out(
         inspector_name=inspection.inspector_name,
         notes=inspection.notes,
         is_overdue=is_overdue,
-        report_tracking_code=report.tracking_code,
-        report_address=report.address,
-        report_status=report.status,
-        report_priority_tier=report.priority_tier,
-        report_priority_score=report.priority_score,
     )
 
 
@@ -124,7 +115,7 @@ def _build_report_detail(
         resolved_at=report.resolved_at,
         detections=[DetectionOut.model_validate(d) for d in detections_sorted],
         inspections=[
-            _build_inspection_out(ins, report, today) for ins in inspections_sorted
+            _build_inspection_out(ins, today) for ins in inspections_sorted
         ],
         priority_breakdown=PriorityBreakdownOut(
             score=breakdown.score,
@@ -306,68 +297,6 @@ async def create_report(
     return _build_report_detail(loaded, config, now=now)
 
 
-@router.get("/reports/stats", response_model=ReportStatsOut)
-def get_report_stats(session: Session = Depends(get_session)) -> ReportStatsOut:
-    """Return summary KPIs and distributions for the officer dashboard."""
-    now = utcnow()
-    today = now.date()
-    config = _get_priority_config(session)
-
-    reports = session.exec(
-        select(Report).options(selectinload(Report.detections))
-    ).all()
-
-    dirty = False
-    for report in reports:
-        if report.status in ACTIVE_STATUSES:
-            prev_score, prev_tier = report.priority_score, report.priority_tier
-            apply_priority_to_report(report, report.detections, config, now=now)
-            if report.priority_score != prev_score or report.priority_tier != prev_tier:
-                dirty = True
-    if dirty:
-        session.commit()
-
-    by_tier = {"kritis": 0, "tinggi": 0, "sedang": 0, "rendah": 0}
-    by_damage_class = {"D40": 0, "D20": 0, "D10": 0, "D00": 0}
-    by_status = {status: 0 for status in ALL_STATUSES}
-
-    active_reports = 0
-    critical_count = 0
-    pending_verification_count = 0
-
-    for report in reports:
-        by_status[report.status] = by_status.get(report.status, 0) + 1
-        if report.status in ACTIVE_STATUSES:
-            active_reports += 1
-            by_tier[report.priority_tier] = by_tier.get(report.priority_tier, 0) + 1
-            if report.priority_tier == "kritis":
-                critical_count += 1
-        if report.status == "pending_verification":
-            pending_verification_count += 1
-
-        for det in report.detections:
-            if det.status == "active" and det.damage_class in by_damage_class:
-                by_damage_class[det.damage_class] += 1
-
-    overdue_inspections = session.exec(
-        select(Inspection).where(
-            Inspection.completed_date.is_(None),
-            Inspection.scheduled_date < today,
-        )
-    ).all()
-
-    return ReportStatsOut(
-        total_reports=len(reports),
-        active_reports=active_reports,
-        critical_count=critical_count,
-        pending_verification_count=pending_verification_count,
-        overdue_inspections_count=len(overdue_inspections),
-        by_tier=by_tier,
-        by_damage_class=by_damage_class,
-        by_status=by_status,
-    )
-
-
 @router.get("/reports/track/{code}", response_model=ReportTrackOut)
 def track_report(
     code: str, session: Session = Depends(get_session)
@@ -418,7 +347,7 @@ def track_report(
         resolved_at=report.resolved_at,
         detections=active_detections,
         inspections=[
-            _build_inspection_out(ins, report, today) for ins in inspections_sorted
+            _build_inspection_out(ins, today) for ins in inspections_sorted
         ],
     )
 

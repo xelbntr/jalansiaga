@@ -13,7 +13,7 @@ from app.config import Settings
 from app.database import create_db_engine, init_db
 from app.engine import create_detector
 from app.models import Report
-from app.routers import inspections, reports, settings as settings_router
+from app.routers import reports
 from app.schemas import HealthResponse
 from app.seed import seed_sample_data
 
@@ -62,8 +62,6 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(reports.router)
-    app.include_router(inspections.router)
-    app.include_router(settings_router.router)
 
     @app.get("/api/health", response_model=HealthResponse, tags=["health"])
     def health_check() -> HealthResponse:

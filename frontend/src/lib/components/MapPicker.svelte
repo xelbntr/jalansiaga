@@ -84,7 +84,8 @@
   function useGeolocation() {
     geoError = null;
     if (!('geolocation' in navigator)) {
-      geoError = 'Browser ini tidak mendukung geolokasi.';
+      console.error('Geolocation API is not supported by this browser.');
+      geoError = 'Gagal membaca lokasi.';
       return;
     }
     geoLoading = true;
@@ -98,7 +99,8 @@
       },
       (err) => {
         geoLoading = false;
-        geoError = `Gagal membaca GPS (${err.message}). Silakan klik peta atau pilih lokasi cepat.`;
+        console.error('Gagal membaca lokasi:', err);
+        geoError = 'Gagal membaca lokasi.';
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );

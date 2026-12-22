@@ -2,23 +2,9 @@
   import Navbar from './lib/components/Navbar.svelte';
   import { router } from './lib/router.svelte';
   import DashboardPage from './routes/DashboardPage.svelte';
-  import InspectionsPage from './routes/InspectionsPage.svelte';
   import ReportDetailPage from './routes/ReportDetailPage.svelte';
   import ReportPage from './routes/ReportPage.svelte';
-  import SettingsPage from './routes/SettingsPage.svelte';
-  import TestLabPage from './routes/TestLabPage.svelte';
   import TrackPage from './routes/TrackPage.svelte';
-
-  function parseInspectionFilter(
-    query: string,
-  ): 'all' | 'upcoming' | 'overdue' | 'completed' {
-    const params = new URLSearchParams(query);
-    const val = params.get('filter');
-    if (val === 'upcoming' || val === 'overdue' || val === 'completed') {
-      return val;
-    }
-    return 'all';
-  }
 </script>
 
 <div class="flex min-h-screen flex-col bg-slate-50 text-slate-900">
@@ -29,16 +15,10 @@
       <ReportPage />
     {:else if router.current.page === 'track'}
       <TrackPage initialCode={router.current.param} />
-    {:else if router.current.page === 'testlab'}
-      <TestLabPage />
     {:else if router.current.page === 'dashboard'}
       <DashboardPage />
     {:else if router.current.page === 'report_detail'}
       <ReportDetailPage reportId={Number(router.current.param)} />
-    {:else if router.current.page === 'inspections'}
-      <InspectionsPage initialFilter={parseInspectionFilter(router.current.query)} />
-    {:else if router.current.page === 'settings'}
-      <SettingsPage />
     {:else}
       <DashboardPage />
     {/if}

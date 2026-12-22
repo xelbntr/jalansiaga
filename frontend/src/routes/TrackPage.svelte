@@ -63,9 +63,31 @@
     }
   }
 
+  function pickQuickSamples(all: ReportSummaryOut[], limit = 3): ReportSummaryOut[] {
+    const picked: ReportSummaryOut[] = [];
+    const seenStatuses = new Set<string>();
+    for (const item of all) {
+      if (picked.length >= limit) break;
+      if (!seenStatuses.has(item.status)) {
+        seenStatuses.add(item.status);
+        picked.push(item);
+      }
+    }
+    if (picked.length < limit) {
+      for (const item of all) {
+        if (picked.length >= limit) break;
+        if (!picked.some((p) => p.id === item.id)) {
+          picked.push(item);
+        }
+      }
+    }
+    return picked;
+  }
+
   onMount(async () => {
     try {
-      quickReports = await listReports({ sort_by: 'created_at', order: 'asc' });
+      const allReports = await listReports({ sort_by: 'created_at', order: 'asc' });
+      quickReports = pickQuickSamples(allReports, 3);
     } catch {
       quickReports = [];
     }
@@ -146,13 +168,6 @@
               <span class="text-slate-500">· {STATUS_INFO[item.status]?.labelId ?? item.status}</span>
             </button>
           {/each}
-          <button
-            type="button"
-            onclick={() => lookupCode('JS-2026-9999')}
-            class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 font-mono text-xs font-semibold text-red-700 transition hover:bg-red-100"
-          >
-            JS-2026-9999 (Uji 404)
-          </button>
         </div>
       </div>
     {/if}
