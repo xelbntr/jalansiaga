@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { ApiError, listReports, trackReport, uploadUrl } from '../lib/api';
+  import { ApiError, trackReport, uploadUrl } from '../lib/api';
   import BBoxCanvas from '../lib/components/BBoxCanvas.svelte';
   import PriorityBadge from '../lib/components/PriorityBadge.svelte';
   import { router } from '../lib/router.svelte';
+  import { trackPageState } from '../lib/stores/pageState.svelte';
   import {
     CONDITION_INFO,
     DAMAGE_CLASS_INFO,
@@ -11,8 +11,6 @@
     STATUS_INFO,
     TRAFFIC_INFO,
     type ConditionStatus,
-    type ReportSummaryOut,
-    type ReportTrackOut,
   } from '../lib/types';
 
   interface Props {
@@ -20,12 +18,6 @@
   }
 
   let { initialCode = null }: Props = $props();
-
-  let codeInput = $state('');
-  let loading = $state(false);
-  let errorMsg = $state<string | null>(null);
-  let report = $state<ReportTrackOut | null>(null);
-  let quickReports = $state<ReportSummaryOut[]>([]);
 
   const lifecycleSteps = [
     { key: 'pending_verification', label: 'Menunggu Verifikasi' },
@@ -38,68 +30,37 @@
   async function lookupCode(rawCode: string, syncUrl = true) {
     const cleaned = rawCode.trim().toUpperCase();
     if (!cleaned) {
-      errorMsg = 'Masukkan kode pelacakan laporan terlebih dahulu.';
-      report = null;
+      trackPageState.errorMsg = 'Masukkan kode pelacakan laporan terlebih dahulu.';
+      trackPageState.report = null;
       return;
     }
 
-    codeInput = cleaned;
+    trackPageState.codeInput = cleaned;
+    trackPageState.lastRouteCode = cleaned;
     if (syncUrl) {
       router.navigate(`/lacak/${encodeURIComponent(cleaned)}`);
     }
 
-    loading = true;
-    errorMsg = null;
+    trackPageState.loading = true;
+    trackPageState.errorMsg = null;
     try {
-      report = await trackReport(cleaned);
+      trackPageState.report = await trackReport(cleaned);
     } catch (err) {
-      report = null;
-      errorMsg =
+      trackPageState.report = null;
+      trackPageState.errorMsg =
         err instanceof ApiError
           ? err.detail
           : 'Gagal mengambil data pelacakan dari server.';
     } finally {
-      loading = false;
+      trackPageState.loading = false;
     }
   }
-
-  function pickQuickSamples(all: ReportSummaryOut[], limit = 3): ReportSummaryOut[] {
-    const picked: ReportSummaryOut[] = [];
-    const seenStatuses = new Set<string>();
-    for (const item of all) {
-      if (picked.length >= limit) break;
-      if (!seenStatuses.has(item.status)) {
-        seenStatuses.add(item.status);
-        picked.push(item);
-      }
-    }
-    if (picked.length < limit) {
-      for (const item of all) {
-        if (picked.length >= limit) break;
-        if (!picked.some((p) => p.id === item.id)) {
-          picked.push(item);
-        }
-      }
-    }
-    return picked;
-  }
-
-  onMount(async () => {
-    try {
-      const allReports = await listReports({ sort_by: 'created_at', order: 'asc' });
-      quickReports = pickQuickSamples(allReports, 3);
-    } catch {
-      quickReports = [];
-    }
-
-    if (initialCode) {
-      await lookupCode(initialCode, false);
-    }
-  });
 
   $effect(() => {
-    if (initialCode && initialCode.toUpperCase() !== codeInput.toUpperCase()) {
-      lookupCode(initialCode, false);
+    const routeCode = initialCode?.trim().toUpperCase() || null;
+    if (routeCode && routeCode !== trackPageState.lastRouteCode) {
+      trackPageState.lastRouteCode = routeCode;
+      lookupCode(routeCode, false);
     }
   });
 
@@ -124,63 +85,39 @@
     <h1 class="text-2xl font-bold tracking-tight text-slate-900">
       Lacak Status Laporan Jalan
     </h1>
-    <p class="mt-1 text-sm text-slate-600">
-      Masukkan kode pelacakan (contoh: <span class="font-mono font-semibold">JS-2026-0001</span>) untuk melihat progres verifikasi petugas, hasil deteksi yang disetujui, dan jadwal inspeksi ulang.
-    </p>
 
     <form
       onsubmit={(e) => {
         e.preventDefault();
-        lookupCode(codeInput);
+        lookupCode(trackPageState.codeInput);
       }}
       class="mt-4 flex flex-col gap-2.5 sm:flex-row"
     >
       <input
         type="text"
-        bind:value={codeInput}
+        bind:value={trackPageState.codeInput}
         placeholder="Masukkan Kode Pelacakan (mis. JS-2026-0001)"
         class="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 font-mono text-sm uppercase text-slate-900 focus:border-amber-500 focus:outline-none"
       />
       <button
         type="submit"
-        disabled={loading}
+        disabled={trackPageState.loading}
         class="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-60"
       >
-        {loading ? 'Mencari...' : 'Lacak Laporan'}
+        {trackPageState.loading ? 'Mencari...' : 'Lacak Laporan'}
       </button>
     </form>
-
-    {#if quickReports.length > 0}
-      <div class="mt-4 space-y-1.5">
-        <div class="text-xs font-semibold text-slate-500">
-          Kode sampel &amp; kasus uji cepat:
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          {#each quickReports as item}
-            <button
-              type="button"
-              onclick={() => lookupCode(item.tracking_code)}
-              class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition {report?.tracking_code === item.tracking_code
-                ? 'border-amber-500 bg-amber-50 text-amber-900'
-                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}"
-            >
-              <span class="font-mono font-semibold">{item.tracking_code}</span>
-              <span class="text-slate-500">· {STATUS_INFO[item.status]?.labelId ?? item.status}</span>
-            </button>
-          {/each}
-        </div>
-      </div>
-    {/if}
   </div>
 
-  {#if errorMsg}
+  {#if trackPageState.errorMsg}
     <div class="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
       <div class="font-bold">Laporan Tidak Ditemukan</div>
-      <div class="mt-1">{errorMsg}</div>
+      <div class="mt-1">{trackPageState.errorMsg}</div>
     </div>
   {/if}
 
-  {#if report}
+  {#if trackPageState.report}
+    {@const report = trackPageState.report}
     {@const statusMeta = STATUS_INFO[report.status] ?? STATUS_INFO.pending_verification}
     <div class="space-y-6">
       <!-- Status Stepper Card -->

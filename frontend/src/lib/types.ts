@@ -58,6 +58,9 @@ export interface DetectPreviewResponse {
   suggested_severity: SeverityLevel;
   preview_priority_score: number;
   preview_priority_tier: PriorityTier;
+  severity_factor?: number;
+  weight_severity?: number;
+  weight_traffic?: number;
 }
 
 export interface InspectionOut {
@@ -145,6 +148,13 @@ export interface ReportTrackOut {
   resolved_at: string | null;
   detections: DetectionOut[];
   inspections: InspectionOut[];
+}
+
+export interface ReverseGeocodeResponse {
+  latitude: number;
+  longitude: number;
+  address: string;
+  source: 'nominatim' | 'fallback';
 }
 
 export interface ReportVerifyRequest {
@@ -264,6 +274,83 @@ export const SEVERITY_INFO: Record<
   },
 };
 
+export const DAMAGE_BASE_WEIGHTS: Record<DamageClass, number> = {
+  D40: 0.68,
+  D20: 0.54,
+  D10: 0.38,
+  D00: 0.3,
+};
+
+export const DEFAULT_WEIGHT_SEVERITY = 0.5;
+export const DEFAULT_WEIGHT_TRAFFIC = 0.3;
+
+export const TRAFFIC_SCORES: Record<TrafficLevel, number> = {
+  rendah: 0.3,
+  sedang: 0.65,
+  tinggi: 1.0,
+};
+
+export function computeAutoSeverityFactor(detections: DetectionInput[]): number {
+  const active = detections.filter((d) => {
+    const status = (d as DetectionInput & { status?: string }).status;
+    return (status === undefined || status === 'active') && d.damage_class in DAMAGE_BASE_WEIGHTS;
+  });
+  if (active.length === 0) return 0.2;
+
+  const maxBase = Math.max(...active.map((d) => DAMAGE_BASE_WEIGHTS[d.damage_class]));
+  const topConf = Math.max(
+    ...active
+      .filter((d) => DAMAGE_BASE_WEIGHTS[d.damage_class] === maxBase)
+      .map((d) => (Number.isFinite(d.confidence) ? d.confidence : 1.0)),
+  );
+  const confBonus = 0.12 * Math.max(0, Math.min(1, topConf));
+  const totalArea = active.reduce(
+    (sum, d) => sum + Math.max(0, d.x2 - d.x1) * Math.max(0, d.y2 - d.y1),
+    0,
+  );
+  const areaBonus = Math.min(0.14, totalArea * 0.45);
+  const countBonus = Math.min(0.12, 0.04 * Math.max(0, active.length - 1));
+  return Math.min(1, Number((maxBase + confBonus + areaBonus + countBonus).toFixed(4)));
+}
+
+export function priorityTierForScore(score: number): PriorityTier {
+  if (score >= 75) return 'kritis';
+  if (score >= 55) return 'tinggi';
+  if (score >= 35) return 'sedang';
+  return 'rendah';
+}
+
+export function computePreviewPriority(
+  preview: DetectPreviewResponse,
+  traffic: TrafficLevel,
+): { score: number; tier: PriorityTier } {
+  const trafficFactor = TRAFFIC_SCORES[traffic] ?? TRAFFIC_SCORES.sedang;
+  const weightSeverity =
+    typeof preview.weight_severity === 'number' && Number.isFinite(preview.weight_severity)
+      ? preview.weight_severity
+      : DEFAULT_WEIGHT_SEVERITY;
+  const weightTraffic =
+    typeof preview.weight_traffic === 'number' && Number.isFinite(preview.weight_traffic)
+      ? preview.weight_traffic
+      : DEFAULT_WEIGHT_TRAFFIC;
+  const severityFactor =
+    typeof preview.severity_factor === 'number' && Number.isFinite(preview.severity_factor)
+      ? preview.severity_factor
+      : computeAutoSeverityFactor(preview.detections ?? []);
+
+  const rawScore = 100 * (weightSeverity * severityFactor + weightTraffic * trafficFactor);
+  const clamped = Math.max(0, Math.min(100, rawScore));
+  const score = Number.isFinite(clamped)
+    ? Number(clamped.toFixed(2))
+    : Number.isFinite(preview.preview_priority_score)
+      ? Number(preview.preview_priority_score.toFixed(2))
+      : 0;
+  return {
+    score,
+    tier: priorityTierForScore(score),
+  };
+}
+
 export const TRAFFIC_INFO: Record<
   TrafficLevel,
   { labelId: string; description: string }
@@ -325,43 +412,3 @@ export const CONDITION_INFO: Record<
     badgeClass: 'bg-red-100 text-red-800 border-red-200',
   },
 };
-
-export interface PresetLocation {
-  name: string;
-  address: string;
-  latitude: number;
-  longitude: number;
-}
-
-export const PRESET_LOCATIONS: PresetLocation[] = [
-  {
-    name: 'Sudirman, Jakarta',
-    address: 'Jl. Jenderal Sudirman Km 4, Jakarta Selatan',
-    latitude: -6.2246,
-    longitude: 106.8087,
-  },
-  {
-    name: 'BSD, Tangsel',
-    address: 'Jl. Raya Serpong - BSD Sektor VII, Tangerang Selatan',
-    latitude: -6.3016,
-    longitude: 106.6524,
-  },
-  {
-    name: 'Margonda, Depok',
-    address: 'Jl. Margonda Raya No. 218, Depok',
-    latitude: -6.3728,
-    longitude: 106.8322,
-  },
-  {
-    name: 'Pasteur, Bandung',
-    address: 'Jl. Dr. Djunjunan (Pasteur) Km 2, Bandung',
-    latitude: -6.8946,
-    longitude: 107.5861,
-  },
-  {
-    name: 'Ahmad Yani, Bekasi',
-    address: 'Jl. Ahmad Yani No. 12, Bekasi Selatan',
-    latitude: -6.2415,
-    longitude: 106.9924,
-  },
-];

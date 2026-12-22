@@ -1,5 +1,6 @@
 """Report submission, detection preview, officer verification, and tracking routes."""
 
+import asyncio
 from datetime import date, datetime
 import json
 from typing import Literal, Optional
@@ -10,6 +11,7 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.engine.base import DetectionItem
+from app.geocoding import reverse_geocode
 from app.models import Detection, Inspection, PriorityConfig, Report, utcnow
 from app.schemas import (
     DetectionInput,
@@ -21,6 +23,7 @@ from app.schemas import (
     ReportSummaryOut,
     ReportTrackOut,
     ReportVerifyRequest,
+    ReverseGeocodeResponse,
 )
 from app.scoring import (
     ACTIVE_STATUSES,
@@ -142,6 +145,21 @@ def _load_report_or_404(session: Session, report_id: int) -> Report:
     return report
 
 
+@router.get("/geocode/reverse", response_model=ReverseGeocodeResponse)
+async def geocode_reverse(
+    lat: float = Query(..., ge=-90.0, le=90.0),
+    lng: float = Query(..., ge=-180.0, le=180.0),
+) -> ReverseGeocodeResponse:
+    """Resolve map coordinates to an editable road address with offline fallback."""
+    address, source = await asyncio.to_thread(reverse_geocode, lat, lng)
+    return ReverseGeocodeResponse(
+        latitude=lat,
+        longitude=lng,
+        address=address,
+        source=source,
+    )
+
+
 @router.post("/detect-preview", response_model=DetectPreviewResponse)
 async def detect_preview(
     request: Request,
@@ -191,6 +209,9 @@ async def detect_preview(
         suggested_severity=result.suggested_severity,
         preview_priority_score=breakdown.score,
         preview_priority_tier=breakdown.tier,
+        severity_factor=breakdown.severity_factor,
+        weight_severity=float(config.weight_severity),
+        weight_traffic=float(config.weight_traffic),
     )
 
 

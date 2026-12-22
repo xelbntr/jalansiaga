@@ -21,7 +21,7 @@
 >
   <span class="h-2 w-2 rounded-full" style="background-color: {meta.dotColor}"></span>
   <span>{meta.labelId}</span>
-  {#if score !== null && score !== undefined}
+  {#if typeof score === 'number' && Number.isFinite(score)}
     <span class="font-mono opacity-85">({score.toFixed(1)})</span>
   {/if}
 </span>

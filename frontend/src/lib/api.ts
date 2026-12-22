@@ -6,6 +6,7 @@ import type {
   ReportSummaryOut,
   ReportTrackOut,
   ReportVerifyRequest,
+  ReverseGeocodeResponse,
   TrafficLevel,
 } from './types';
 
@@ -47,6 +48,20 @@ export function uploadUrl(relativePath: string): string {
 
 export function getHealth(): Promise<HealthResponse> {
   return requestJson<HealthResponse>('/api/health');
+}
+
+export function reverseGeocode(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+): Promise<ReverseGeocodeResponse> {
+  const query = new URLSearchParams({
+    lat: String(latitude),
+    lng: String(longitude),
+  });
+  return requestJson<ReverseGeocodeResponse>(`/api/geocode/reverse?${query.toString()}`, {
+    signal,
+  });
 }
 
 export function detectPreview(

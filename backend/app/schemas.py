@@ -81,6 +81,9 @@ class DetectPreviewResponse(BaseModel):
     suggested_severity: SeverityLevel
     preview_priority_score: float
     preview_priority_tier: PriorityTier
+    severity_factor: float
+    weight_severity: float
+    weight_traffic: float
 
 
 class InspectionOut(BaseModel):
@@ -170,6 +173,13 @@ class ReportTrackOut(BaseModel):
     resolved_at: Optional[datetime] = None
     detections: list[DetectionOut]
     inspections: list[InspectionOut]
+
+
+class ReverseGeocodeResponse(BaseModel):
+    latitude: float
+    longitude: float
+    address: str
+    source: Literal["nominatim", "fallback"]
 
 
 class ReportVerifyRequest(BaseModel):

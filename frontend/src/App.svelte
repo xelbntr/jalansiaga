@@ -23,11 +23,4 @@
       <DashboardPage />
     {/if}
   </main>
-
-  <footer class="border-t border-slate-200 bg-white py-4">
-    <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-      <span>JalanSiaga · Sistem Deteksi Kerusakan Jalan &amp; Prioritas Pemeliharaan Preventif</span>
-      <span>PBL Kecerdasan Buatan · Selaras SDG 9 (Infrastruktur Tangguh)</span>
-    </div>
-  </footer>
 </div>

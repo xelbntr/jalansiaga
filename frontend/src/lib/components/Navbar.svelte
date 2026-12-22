@@ -61,11 +61,11 @@
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
 
 <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-  <div class="flex w-full items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+  <div class="flex w-full items-center justify-between gap-4 px-4 py-3 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr] lg:px-8">
     <a
       href="/"
       onclick={(e) => go('/', e)}
-      class="flex items-center gap-2.5 text-slate-900 transition hover:opacity-85"
+      class="flex items-center gap-2.5 justify-self-start text-slate-900 transition hover:opacity-85"
     >
       <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 font-bold text-slate-950 shadow-sm">
         JS
@@ -73,25 +73,25 @@
       <div class="text-base font-bold leading-tight tracking-tight">JalanSiaga</div>
     </a>
 
-    <div class="flex items-center gap-2">
-      <nav class="hidden items-center gap-1 md:flex" aria-label="Navigasi utama">
-        {#each navItems as item}
-          {@const active =
-            item.page === 'dashboard'
-              ? isOfficerPage(router.current.page)
-              : router.current.page === item.page}
-          <a
-            href={item.path}
-            onclick={(e) => go(item.path, e)}
-            class="rounded-lg px-3.5 py-2 text-sm font-medium transition {active
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}"
-          >
-            {item.label}
-          </a>
-        {/each}
-      </nav>
+    <nav class="hidden items-center justify-self-center gap-7 md:flex" aria-label="Navigasi utama">
+      {#each navItems as item}
+        {@const active =
+          item.page === 'dashboard'
+            ? isOfficerPage(router.current.page)
+            : router.current.page === item.page}
+        <a
+          href={item.path}
+          onclick={(e) => go(item.path, e)}
+          class="relative px-1 py-2 text-sm transition after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors {active
+            ? 'font-semibold text-slate-900 after:bg-amber-500'
+            : 'font-medium text-slate-600 hover:text-slate-900 after:bg-transparent hover:after:bg-slate-300'}"
+        >
+          {item.label}
+        </a>
+      {/each}
+    </nav>
 
+    <div class="flex items-center gap-2 justify-self-end">
       <button
         type="button"
         class="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 md:hidden"
@@ -228,9 +228,9 @@
           <a
             href={item.path}
             onclick={(e) => go(item.path, e)}
-            class="rounded-lg px-3 py-2 text-sm font-medium {active
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-700 hover:bg-slate-100'}"
+            class="border-b-2 px-1 py-2 text-sm transition {active
+              ? 'border-amber-500 font-semibold text-slate-900'
+              : 'border-transparent font-medium text-slate-600 hover:text-slate-900'}"
           >
             {item.label}
           </a>

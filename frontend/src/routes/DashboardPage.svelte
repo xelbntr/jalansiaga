@@ -5,39 +5,24 @@
   import PriorityBadge from '../lib/components/PriorityBadge.svelte';
   import { router } from '../lib/router.svelte';
   import {
+    dashboardPageState,
+    type DashboardSortOption,
+  } from '../lib/stores/pageState.svelte';
+  import {
     DAMAGE_CLASS_INFO,
     SEVERITY_INFO,
     STATUS_INFO,
     TRAFFIC_INFO,
     type DamageClass,
-    type PriorityTier,
     type ReportStatus,
     type ReportSummaryOut,
     type SeverityLevel,
-    type TrafficLevel,
   } from '../lib/types';
-
-  type SortOption = 'priority_desc' | 'priority_asc' | 'newest' | 'oldest';
-  type ViewMode = 'table' | 'map';
-
-  let reports = $state<ReportSummaryOut[]>([]);
-  let loading = $state(true);
-  let errorMsg = $state<string | null>(null);
-
-  let search = $state('');
-  let statusFilter = $state<string>('');
-  let damageClassFilter = $state<'' | DamageClass>('');
-  let trafficFilter = $state<'' | TrafficLevel>('');
-  let tierFilter = $state<'' | PriorityTier>('');
-  let sortOption = $state<SortOption>('priority_desc');
-  let viewMode = $state<ViewMode>('table');
-  let filtersOpen = $state(false);
-  let selectedReportId = $state<number | null>(null);
 
   let searchTimer: number | null = null;
   let initialized = false;
 
-  function sortParams(opt: SortOption): {
+  function sortParams(opt: DashboardSortOption): {
     sort_by: 'priority_score' | 'created_at';
     order: 'asc' | 'desc';
   } {
@@ -54,35 +39,42 @@
   }
 
   async function fetchReports() {
-    loading = true;
-    errorMsg = null;
+    dashboardPageState.loading = true;
+    dashboardPageState.errorMsg = null;
     try {
-      const { sort_by, order } = sortParams(sortOption);
+      const { sort_by, order } = sortParams(dashboardPageState.sortOption);
       const data = await listReports({
-        status: statusFilter || undefined,
-        damage_class: damageClassFilter || undefined,
-        traffic_level: trafficFilter || undefined,
-        priority_tier: tierFilter || undefined,
-        search: search.trim() || undefined,
+        status: dashboardPageState.statusFilter || undefined,
+        damage_class: dashboardPageState.damageClassFilter || undefined,
+        traffic_level: dashboardPageState.trafficFilter || undefined,
+        priority_tier: dashboardPageState.tierFilter || undefined,
+        search: dashboardPageState.search.trim() || undefined,
         sort_by,
         order,
       });
-      reports = data;
-      if (selectedReportId !== null && !data.some((r) => r.id === selectedReportId)) {
-        selectedReportId = null;
+      dashboardPageState.reports = data;
+      dashboardPageState.hasLoaded = true;
+      dashboardPageState.dirty = false;
+      if (
+        dashboardPageState.selectedReportId !== null &&
+        !data.some((r) => r.id === dashboardPageState.selectedReportId)
+      ) {
+        dashboardPageState.selectedReportId = null;
       }
     } catch (err) {
-      errorMsg =
+      dashboardPageState.errorMsg =
         err instanceof ApiError
           ? err.detail
           : 'Gagal memuat daftar laporan dari backend.';
     } finally {
-      loading = false;
+      dashboardPageState.loading = false;
     }
   }
 
   onMount(async () => {
-    await fetchReports();
+    if (!dashboardPageState.hasLoaded || dashboardPageState.dirty) {
+      await fetchReports();
+    }
     initialized = true;
   });
 
@@ -108,21 +100,30 @@
   }
 
   function resetFilters() {
-    search = '';
-    statusFilter = '';
-    damageClassFilter = '';
-    trafficFilter = '';
-    tierFilter = '';
-    sortOption = 'priority_desc';
+    dashboardPageState.search = '';
+    dashboardPageState.statusFilter = '';
+    dashboardPageState.damageClassFilter = '';
+    dashboardPageState.trafficFilter = '';
+    dashboardPageState.tierFilter = '';
+    dashboardPageState.sortOption = 'priority_desc';
     fetchReports();
   }
 
   const activeFilterCount = $derived(
-    [statusFilter, damageClassFilter, trafficFilter, tierFilter].filter(Boolean).length,
+    [
+      dashboardPageState.statusFilter,
+      dashboardPageState.damageClassFilter,
+      dashboardPageState.trafficFilter,
+      dashboardPageState.tierFilter,
+    ].filter(Boolean).length,
   );
 
   const hasActiveFilter = $derived(
-    Boolean(search.trim() || activeFilterCount > 0 || sortOption !== 'priority_desc'),
+    Boolean(
+      dashboardPageState.search.trim() ||
+        activeFilterCount > 0 ||
+        dashboardPageState.sortOption !== 'priority_desc',
+    ),
   );
 
   function effectiveSeverity(row: ReportSummaryOut): {
@@ -157,25 +158,20 @@
 
 <section class="space-y-6">
   <!-- Header & Icon Reload -->
-  <div class="flex items-start justify-between gap-3">
-    <div>
-      <h1 class="text-2xl font-bold tracking-tight text-slate-900">
-        Dashboard Prioritas Petugas
-      </h1>
-      <p class="mt-1 text-sm text-slate-600">
-        Pantau antrean kerusakan jalan terurut skor prioritas, sebaran koordinat di peta, dan lakukan verifikasi Human-in-the-Loop.
-      </p>
-    </div>
+  <div class="flex items-center justify-between gap-3">
+    <h1 class="text-2xl font-bold tracking-tight text-slate-900">
+      Dashboard Prioritas Petugas
+    </h1>
     <button
       type="button"
       onclick={fetchReports}
-      disabled={loading}
+      disabled={dashboardPageState.loading}
       aria-label="Muat ulang data"
       title="Muat ulang data"
       class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-xs transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-60"
     >
       <svg
-        class="h-4 w-4 {loading ? 'animate-spin' : ''}"
+        class="h-4 w-4 {dashboardPageState.loading ? 'animate-spin' : ''}"
         fill="none"
         stroke="currentColor"
         stroke-width="2"
@@ -190,14 +186,14 @@
     </button>
   </div>
 
-  {#if errorMsg}
+  {#if dashboardPageState.errorMsg}
     <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-      {errorMsg}
+      {dashboardPageState.errorMsg}
     </div>
   {/if}
 
   <!-- Full-Width Search, Compacted Filter Drawer & View Mode Switcher -->
-  <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
+  <div class="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
     <div class="relative w-full">
       <svg
         class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -214,7 +210,7 @@
       </svg>
       <input
         type="text"
-        bind:value={search}
+        bind:value={dashboardPageState.search}
         oninput={handleSearchInput}
         aria-label="Cari kode laporan atau alamat"
         placeholder="Cari kode laporan atau alamat jalan (mis. JS-2026 atau Sudirman)..."
@@ -226,9 +222,9 @@
       <div class="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
-          onclick={() => (filtersOpen = !filtersOpen)}
-          aria-expanded={filtersOpen}
-          class="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition {filtersOpen || activeFilterCount > 0
+          onclick={() => (dashboardPageState.filtersOpen = !dashboardPageState.filtersOpen)}
+          aria-expanded={dashboardPageState.filtersOpen}
+          class="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition {dashboardPageState.filtersOpen || activeFilterCount > 0
             ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
             : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
         >
@@ -250,7 +246,7 @@
         <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
           <span>Urutkan:</span>
           <select
-            bind:value={sortOption}
+            bind:value={dashboardPageState.sortOption}
             onchange={handleDropdownFilterChange}
             class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-amber-500 focus:outline-none"
           >
@@ -272,15 +268,15 @@
         {/if}
 
         <span class="text-xs text-slate-500">
-          Menampilkan <strong class="text-slate-800">{reports.length}</strong> laporan
+          Menampilkan <strong class="text-slate-800">{dashboardPageState.reports.length}</strong> laporan
         </span>
       </div>
 
       <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-semibold">
         <button
           type="button"
-          onclick={() => (viewMode = 'table')}
-          class="rounded-lg px-3 py-1.5 transition {viewMode === 'table'
+          onclick={() => (dashboardPageState.viewMode = 'table')}
+          class="rounded-lg px-3 py-1.5 transition {dashboardPageState.viewMode === 'table'
             ? 'bg-white text-slate-900 shadow-xs'
             : 'text-slate-600 hover:text-slate-900'}"
         >
@@ -288,8 +284,8 @@
         </button>
         <button
           type="button"
-          onclick={() => (viewMode = 'map')}
-          class="rounded-lg px-3 py-1.5 transition {viewMode === 'map'
+          onclick={() => (dashboardPageState.viewMode = 'map')}
+          class="rounded-lg px-3 py-1.5 transition {dashboardPageState.viewMode === 'map'
             ? 'bg-white text-slate-900 shadow-xs'
             : 'text-slate-600 hover:text-slate-900'}"
         >
@@ -298,14 +294,14 @@
       </div>
     </div>
 
-    {#if filtersOpen}
+    {#if dashboardPageState.filtersOpen}
       <div class="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-4">
         <label class="block">
           <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Status
           </span>
           <select
-            bind:value={statusFilter}
+            bind:value={dashboardPageState.statusFilter}
             onchange={handleDropdownFilterChange}
             class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none"
           >
@@ -320,7 +316,7 @@
             Kelas Kerusakan
           </span>
           <select
-            bind:value={damageClassFilter}
+            bind:value={dashboardPageState.damageClassFilter}
             onchange={handleDropdownFilterChange}
             class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none"
           >
@@ -335,7 +331,7 @@
             Lalu Lintas
           </span>
           <select
-            bind:value={trafficFilter}
+            bind:value={dashboardPageState.trafficFilter}
             onchange={handleDropdownFilterChange}
             class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none"
           >
@@ -351,7 +347,7 @@
             Tier Prioritas
           </span>
           <select
-            bind:value={tierFilter}
+            bind:value={dashboardPageState.tierFilter}
             onchange={handleDropdownFilterChange}
             class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none"
           >
@@ -367,17 +363,17 @@
   </div>
 
   <!-- Main Queue or Map Content -->
-  {#if viewMode === 'table'}
+  {#if dashboardPageState.viewMode === 'table'}
     <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
       <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
         <h2 class="text-base font-bold text-slate-900">
-          Antrean Prioritas Pemeliharaan ({reports.length})
+          Antrean Prioritas Pemeliharaan ({dashboardPageState.reports.length})
         </h2>
       </div>
 
-      {#if loading}
+      {#if dashboardPageState.loading}
         <div class="p-6 text-sm text-slate-500">Memuat daftar laporan...</div>
-      {:else if reports.length === 0}
+      {:else if dashboardPageState.reports.length === 0}
         <div class="p-8 text-center text-sm text-slate-500">
           Tidak ada laporan yang cocok dengan filter saat ini.
         </div>
@@ -397,12 +393,12 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              {#each reports as row}
+              {#each dashboardPageState.reports as row}
                 {@const sMeta = STATUS_INFO[row.status as ReportStatus] ?? STATUS_INFO.pending_verification}
                 {@const sev = effectiveSeverity(row)}
-                {@const isSelected = selectedReportId === row.id}
+                {@const isSelected = dashboardPageState.selectedReportId === row.id}
                 <tr
-                  onclick={() => (selectedReportId = row.id)}
+                  onclick={() => (dashboardPageState.selectedReportId = row.id)}
                   class="cursor-pointer transition {isSelected
                     ? 'bg-amber-50/80'
                     : 'hover:bg-slate-50/80'}"
@@ -495,9 +491,9 @@
       </div>
 
       <MapOverview
-        {reports}
-        {selectedReportId}
-        onSelectReport={(id) => (selectedReportId = id)}
+        reports={dashboardPageState.reports}
+        selectedReportId={dashboardPageState.selectedReportId}
+        onSelectReport={(id) => (dashboardPageState.selectedReportId = id)}
         onOpenReport={(id) => router.navigate(`/dashboard/laporan/${id}`)}
         heightClass="h-[580px]"
       />

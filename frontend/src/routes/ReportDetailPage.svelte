@@ -1,20 +1,22 @@
 <script lang="ts">
   import { ApiError, getReportDetail, uploadUrl, verifyReport } from '../lib/api';
   import BBoxCanvas from '../lib/components/BBoxCanvas.svelte';
-  import OfficerSubnav from '../lib/components/OfficerSubnav.svelte';
+  import IntensityDropdown, {
+    type DropdownOption,
+  } from '../lib/components/IntensityDropdown.svelte';
   import PriorityBadge from '../lib/components/PriorityBadge.svelte';
   import { router } from '../lib/router.svelte';
   import {
+    dashboardPageState,
+    reportDetailState,
+    type ReportDetailEntry,
+  } from '../lib/stores/pageState.svelte';
+  import {
     CONDITION_INFO,
-    DAMAGE_CLASS_INFO,
     SEVERITY_INFO,
     STATUS_INFO,
     TRAFFIC_INFO,
     type ConditionStatus,
-    type DamageClass,
-    type DetectionInput,
-    type DetectionOut,
-    type ReportDetailOut,
     type ReportStatus,
     type ReportVerifyRequest,
     type SeverityLevel,
@@ -27,224 +29,196 @@
 
   let { reportId }: Props = $props();
 
-  let report = $state<ReportDetailOut | null>(null);
-  let loading = $state(true);
-  let errorMsg = $state<string | null>(null);
+  const entry = $derived(reportDetailState.getOrCreate(reportId));
 
-  let severitySelection = $state<'auto' | SeverityLevel>('auto');
-  let trafficLevel = $state<TrafficLevel>('sedang');
-  let status = $state<ReportStatus>('pending_verification');
-  let nextInspectionDate = $state('');
-  let officerNotes = $state('');
-
-  let rejectedIds = $state<Set<number>>(new Set());
-  let restoredIds = $state<Set<number>>(new Set());
-  let deletedIds = $state<Set<number>>(new Set());
-  let addedDetections = $state<DetectionInput[]>([]);
-
-  let showRejected = $state(true);
-  let drawMode = $state(false);
-  let drawClass = $state<DamageClass>('D40');
-  let highlightedIndex = $state<number | null>(null);
-
-  let saving = $state(false);
-  let saveError = $state<string | null>(null);
-  let saveSuccess = $state<string | null>(null);
-
-  function syncFormFromReport(data: ReportDetailOut) {
-    severitySelection = (data.verified_severity as SeverityLevel | null) ?? 'auto';
-    trafficLevel = (data.traffic_level as TrafficLevel) ?? 'sedang';
-    status = (data.status as ReportStatus) ?? 'pending_verification';
-    nextInspectionDate = data.next_inspection_date ?? '';
-    officerNotes = data.officer_notes ?? '';
-    resetStagedBoxes();
-  }
-
-  function resetStagedBoxes() {
-    rejectedIds = new Set();
-    restoredIds = new Set();
-    deletedIds = new Set();
-    addedDetections = [];
-    highlightedIndex = null;
-  }
-
-  async function loadReport(id: number) {
+  async function loadReport(id: number, target: ReportDetailEntry) {
     if (!Number.isFinite(id) || id <= 0) {
-      errorMsg = 'ID laporan tidak valid.';
-      loading = false;
+      target.errorMsg = 'ID laporan tidak valid.';
+      target.loading = false;
       return;
     }
-    loading = true;
-    errorMsg = null;
-    saveError = null;
-    saveSuccess = null;
+    target.loading = true;
+    target.errorMsg = null;
+    target.saveError = null;
+    target.saveSuccess = null;
     try {
       const data = await getReportDetail(id);
-      report = data;
-      syncFormFromReport(data);
+      target.report = data;
+      target.syncFromReport(data);
     } catch (err) {
-      report = null;
-      errorMsg =
+      target.report = null;
+      target.errorMsg =
         err instanceof ApiError
           ? err.detail
           : 'Gagal memuat detail laporan dari backend.';
     } finally {
-      loading = false;
+      target.loading = false;
     }
   }
 
   $effect(() => {
     const id = reportId;
-    loadReport(id);
+    const target = reportDetailState.getOrCreate(id);
+    if (!target.report) {
+      loadReport(id, target);
+    }
   });
 
-  const stagedExisting = $derived.by(() => {
-    if (!report) return [] as Array<DetectionOut & { stagedChanged: boolean }>;
-    return report.detections
-      .filter((d) => !deletedIds.has(d.id))
-      .map((d) => {
-        let effectiveStatus = d.status;
-        let stagedChanged = false;
-        if (rejectedIds.has(d.id)) {
-          effectiveStatus = 'rejected';
-          stagedChanged = d.status !== 'rejected';
-        } else if (restoredIds.has(d.id)) {
-          effectiveStatus = 'active';
-          stagedChanged = d.status !== 'active';
-        }
-        return { ...d, status: effectiveStatus, stagedChanged };
-      });
-  });
-
-  const canvasDetections = $derived.by(() => {
-    const existingForCanvas: Array<DetectionInput | DetectionOut> = stagedExisting.map((d) => ({
-      id: d.id,
-      report_id: d.report_id,
-      source: d.source,
-      damage_class: d.damage_class,
-      confidence: d.confidence,
-      x1: d.x1,
-      y1: d.y1,
-      x2: d.x2,
-      y2: d.y2,
-      status: d.status,
-    }));
-    const addedForCanvas: DetectionOut[] = addedDetections.map((d, idx) => ({
-      id: -(idx + 1),
-      report_id: report?.id ?? 0,
-      source: 'officer',
-      damage_class: d.damage_class,
-      confidence: d.confidence ?? 1.0,
-      x1: d.x1,
-      y1: d.y1,
-      x2: d.x2,
-      y2: d.y2,
-      status: 'active',
-    }));
-    return [...existingForCanvas, ...addedForCanvas];
-  });
-
-  const hasPendingBoxChanges = $derived(
-    rejectedIds.size > 0 ||
-      restoredIds.size > 0 ||
-      deletedIds.size > 0 ||
-      addedDetections.length > 0,
+  const activeDetections = $derived(
+    entry.report ? entry.report.detections.filter((d) => d.status === 'active') : [],
   );
 
-  function toggleRejectExisting(det: DetectionOut & { stagedChanged: boolean }) {
-    const nextRejected = new Set(rejectedIds);
-    const nextRestored = new Set(restoredIds);
-
-    if (det.status === 'active') {
-      if (nextRestored.has(det.id)) {
-        nextRestored.delete(det.id);
-      } else {
-        nextRejected.add(det.id);
-      }
-    } else {
-      if (nextRejected.has(det.id)) {
-        nextRejected.delete(det.id);
-      } else {
-        nextRestored.add(det.id);
-      }
-    }
-
-    rejectedIds = nextRejected;
-    restoredIds = nextRestored;
+  function severityDotClass(level: SeverityLevel): string {
+    if (level === 'berat') return 'bg-red-500';
+    if (level === 'sedang') return 'bg-amber-500';
+    return 'bg-emerald-500';
   }
 
-  function stageDeleteExisting(detId: number) {
-    const nextDeleted = new Set(deletedIds);
-    nextDeleted.add(detId);
-    deletedIds = nextDeleted;
-
-    const nextRejected = new Set(rejectedIds);
-    nextRejected.delete(detId);
-    rejectedIds = nextRejected;
-
-    const nextRestored = new Set(restoredIds);
-    nextRestored.delete(detId);
-    restoredIds = nextRestored;
-
-    highlightedIndex = null;
+  function severityTextClass(level: SeverityLevel): string {
+    if (level === 'berat') return 'text-red-600';
+    if (level === 'sedang') return 'text-amber-600';
+    return 'text-emerald-600';
   }
 
-  function handleDrawBox(box: DetectionInput) {
-    addedDetections = [...addedDetections, box];
-    highlightedIndex = stagedExisting.length + addedDetections.length - 1;
+  function trafficBadgeClass(level: TrafficLevel): string {
+    if (level === 'tinggi') return 'border-red-200 bg-red-50 text-red-700';
+    if (level === 'sedang') return 'border-amber-200 bg-amber-50 text-amber-700';
+    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
   }
 
-  function removeAddedBox(idx: number) {
-    addedDetections = addedDetections.filter((_, i) => i !== idx);
-    highlightedIndex = null;
+  function trafficTextClass(level: TrafficLevel): string {
+    if (level === 'tinggi') return 'text-red-600';
+    if (level === 'sedang') return 'text-amber-600';
+    return 'text-emerald-600';
   }
 
-  function updateAddedBoxClass(idx: number, cls: DamageClass) {
-    addedDetections = addedDetections.map((item, i) =>
-      i === idx ? { ...item, damage_class: cls } : item,
-    );
+  function ageBadgeClass(ageFactor: number): string {
+    if (ageFactor >= 0.7) return 'border-red-200 bg-red-50 text-red-700';
+    if (ageFactor >= 0.35) return 'border-amber-200 bg-amber-50 text-amber-700';
+    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
   }
+
+  function ageTextClass(ageFactor: number): string {
+    if (ageFactor >= 0.7) return 'text-red-600';
+    if (ageFactor >= 0.35) return 'text-amber-600';
+    return 'text-emerald-600';
+  }
+
+  const severityOptions = $derived.by((): DropdownOption[] => {
+    const aiLevel = (entry.report?.ai_severity as SeverityLevel | undefined) ?? 'rendah';
+    const aiLabel = SEVERITY_INFO[aiLevel]?.labelId ?? aiLevel;
+    return [
+      {
+        value: 'auto',
+        label: `Pilihan AI: ${aiLabel}`,
+        description: 'Gunakan tingkat keparahan otomatis dari deteksi AI',
+        triggerClass:
+          'border-indigo-200 bg-gradient-to-r from-sky-50 via-indigo-50 to-purple-50 text-indigo-900 hover:from-sky-100 hover:via-indigo-100 hover:to-purple-100',
+        optionClass:
+          'border-indigo-200/80 bg-gradient-to-r from-sky-50 via-indigo-50 to-purple-50 text-indigo-900 hover:from-sky-100 hover:via-indigo-100 hover:to-purple-100',
+        dotClass: severityDotClass(aiLevel),
+      },
+      {
+        value: 'rendah',
+        label: SEVERITY_INFO.rendah.labelId,
+        triggerClass:
+          'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
+        optionClass:
+          'border-emerald-200/80 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100',
+        dotClass: 'bg-emerald-500',
+      },
+      {
+        value: 'sedang',
+        label: SEVERITY_INFO.sedang.labelId,
+        triggerClass:
+          'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100',
+        optionClass:
+          'border-amber-200/80 bg-amber-50/70 text-amber-900 hover:bg-amber-100',
+        dotClass: 'bg-amber-500',
+      },
+      {
+        value: 'berat',
+        label: SEVERITY_INFO.berat.labelId,
+        triggerClass:
+          'border-red-200 bg-red-50 text-red-800 hover:bg-red-100',
+        optionClass:
+          'border-red-200/80 bg-red-50/70 text-red-900 hover:bg-red-100',
+        dotClass: 'bg-red-500',
+      },
+    ];
+  });
+
+  const trafficOptions: DropdownOption[] = [
+    {
+      value: 'rendah',
+      label: TRAFFIC_INFO.rendah.labelId,
+      description: TRAFFIC_INFO.rendah.description,
+      triggerClass:
+        'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
+      optionClass:
+        'border-emerald-200/80 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100',
+      dotClass: 'bg-emerald-500',
+    },
+    {
+      value: 'sedang',
+      label: TRAFFIC_INFO.sedang.labelId,
+      description: TRAFFIC_INFO.sedang.description,
+      triggerClass:
+        'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100',
+      optionClass:
+        'border-amber-200/80 bg-amber-50/70 text-amber-900 hover:bg-amber-100',
+      dotClass: 'bg-amber-500',
+    },
+    {
+      value: 'tinggi',
+      label: TRAFFIC_INFO.tinggi.labelId,
+      description: TRAFFIC_INFO.tinggi.description,
+      triggerClass:
+        'border-red-200 bg-red-50 text-red-800 hover:bg-red-100',
+      optionClass:
+        'border-red-200/80 bg-red-50/70 text-red-900 hover:bg-red-100',
+      dotClass: 'bg-red-500',
+    },
+  ];
 
   async function handleVerifySubmit(event: SubmitEvent) {
     event.preventDefault();
-    if (!report) return;
+    const target = entry;
+    if (!target.report) return;
 
-    saving = true;
-    saveError = null;
-    saveSuccess = null;
+    target.saving = true;
+    target.saveError = null;
+    target.saveSuccess = null;
 
     const payload: ReportVerifyRequest = {
-      traffic_level: trafficLevel,
-      status,
-      officer_notes: officerNotes,
-      rejected_detection_ids: Array.from(rejectedIds),
-      restored_detection_ids: Array.from(restoredIds),
-      deleted_detection_ids: Array.from(deletedIds),
-      added_detections: addedDetections,
+      traffic_level: target.trafficLevel,
+      status: target.status,
+      officer_notes: target.officerNotes,
     };
 
-    if (severitySelection === 'auto') {
+    if (target.severitySelection === 'auto') {
       payload.clear_verified_severity = true;
     } else {
-      payload.verified_severity = severitySelection;
+      payload.verified_severity = target.severitySelection;
     }
 
-    if (nextInspectionDate.trim()) {
-      payload.next_inspection_date = nextInspectionDate.trim();
+    if (target.nextInspectionDate.trim()) {
+      payload.next_inspection_date = target.nextInspectionDate.trim();
     }
 
     try {
-      const updated = await verifyReport(report.id, payload);
-      report = updated;
-      syncFormFromReport(updated);
-      saveSuccess = `Verifikasi tersimpan. Skor prioritas terbaru: ${updated.priority_score.toFixed(1)} (${updated.priority_tier.toUpperCase()}).`;
+      const updated = await verifyReport(target.report.id, payload);
+      target.report = updated;
+      target.syncFromReport(updated);
+      dashboardPageState.markDirty();
+      target.saveSuccess = `Catatan tersimpan. Skor prioritas terbaru: ${updated.priority_score.toFixed(1)} (${updated.priority_tier.toUpperCase()}).`;
     } catch (err) {
-      saveError =
+      target.saveError =
         err instanceof ApiError
           ? err.detail
           : 'Gagal menyimpan hasil verifikasi ke server.';
     } finally {
-      saving = false;
+      target.saving = false;
     }
   }
 
@@ -263,7 +237,6 @@
     });
   }
 
-  const damageClasses: DamageClass[] = ['D40', 'D20', 'D10', 'D00'];
   const statusKeys: ReportStatus[] = [
     'pending_verification',
     'verified',
@@ -274,22 +247,34 @@
   ];
 </script>
 
-<section class="space-y-6">
-  <OfficerSubnav
-    breadcrumbLabel={report ? `Verifikasi ${report.tracking_code}` : 'Detail Laporan'}
-  />
+<section class="space-y-4">
+  <button
+    type="button"
+    onclick={() => router.navigate('/dashboard')}
+    aria-label="Kembali ke antrean"
+    title="Kembali ke antrean"
+    class="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-200/70 hover:text-slate-900"
+  >
+    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+    </svg>
+  </button>
 
-  {#if loading}
+  {#if entry.loading}
     <div class="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
       Memuat detail laporan...
     </div>
-  {:else if errorMsg}
+  {:else if entry.errorMsg}
     <div class="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
       <div class="font-bold">Gagal Memuat Laporan</div>
-      <div class="mt-1">{errorMsg}</div>
+      <div class="mt-1">{entry.errorMsg}</div>
     </div>
-  {:else if report}
+  {:else if entry.report}
+    {@const report = entry.report}
     {@const statusMeta = STATUS_INFO[report.status as ReportStatus] ?? STATUS_INFO.pending_verification}
+    {@const effectiveSeverity = report.priority_breakdown.effective_severity}
+    {@const reportTraffic = (report.traffic_level as TrafficLevel) ?? 'sedang'}
+    {@const ageFactor = report.priority_breakdown.age_factor}
 
     <!-- Top Summary Header -->
     <div class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
@@ -311,238 +296,25 @@
 
       <div class="flex flex-wrap items-center gap-3">
         <PriorityBadge tier={report.priority_tier} score={report.priority_score} />
-        <button
-          type="button"
-          onclick={() => router.navigate(`/lacak/${report?.tracking_code}`)}
-          class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Tampilan Publik
-        </button>
       </div>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-12">
-      <!-- Left Column: Interactive Bounding-Box Editor & Metadata -->
+      <!-- Left Column: Read-Only Photo Viewer & Metadata -->
       <div class="space-y-6 lg:col-span-7">
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-base font-bold text-slate-900">
-                Editor Kotak Deteksi (Human-in-the-Loop)
-              </h2>
-              <p class="text-xs text-slate-500">
-                Tolak kotak AI yang keliru atau gambar kotak tambahan untuk kerusakan yang terlewat.
-              </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onclick={() => (drawMode = !drawMode)}
-                class="rounded-xl border px-3 py-1.5 text-xs font-semibold transition {drawMode
-                  ? 'border-amber-600 bg-amber-500 text-slate-950 shadow-xs'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
-              >
-                {drawMode ? 'Selesai Menggambar' : '+ Gambar Kotak Manual'}
-              </button>
-
-              <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  bind:checked={showRejected}
-                  class="rounded border-slate-300 text-slate-900 focus:ring-amber-500"
-                />
-                Tampilkan Ditolak
-              </label>
-            </div>
-          </div>
-
-          {#if drawMode}
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-              <span>
-                <strong>Mode Gambar Aktif:</strong> Klik dan seret di atas foto jalan untuk menandai kerusakan baru.
-              </span>
-              <label class="inline-flex items-center gap-2 font-semibold">
-                <span>Kelas:</span>
-                <select
-                  bind:value={drawClass}
-                  class="rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 focus:outline-none"
-                >
-                  {#each damageClasses as cls}
-                    <option value={cls}>{cls} — {DAMAGE_CLASS_INFO[cls].labelId}</option>
-                  {/each}
-                </select>
-              </label>
-            </div>
-          {/if}
+        <div class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h2 class="text-base font-bold text-slate-900">
+            Foto Jalan &amp; Deteksi Kerusakan
+          </h2>
 
           <BBoxCanvas
             imageSrc={uploadUrl(report.image_path)}
-            detections={canvasDetections}
-            {showRejected}
-            {highlightedIndex}
-            {drawMode}
-            {drawClass}
-            onSelect={(idx) => (highlightedIndex = highlightedIndex === idx ? null : idx)}
-            onDrawBox={handleDrawBox}
+            detections={activeDetections}
           />
-
-          {#if hasPendingBoxChanges}
-            <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-              <span>
-                Ada perubahan kotak deteksi yang belum disimpan. Klik <strong>Simpan Verifikasi</strong> di sebelah kanan untuk menerapkan ke database.
-              </span>
-              <button
-                type="button"
-                onclick={resetStagedBoxes}
-                class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
-              >
-                Batalkan Edit Kotak
-              </button>
-            </div>
-          {/if}
-
-          <!-- Detection Management List -->
-          <div class="space-y-2 pt-1">
-            <div class="flex items-center justify-between">
-              <h3 class="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Daftar Kotak Deteksi ({stagedExisting.length + addedDetections.length})
-              </h3>
-              {#if deletedIds.size > 0}
-                <span class="text-[11px] font-medium text-red-600">
-                  {deletedIds.size} kotak akan dihapus saat disimpan
-                </span>
-              {/if}
-            </div>
-
-            {#if stagedExisting.length === 0 && addedDetections.length === 0}
-              <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
-                Belum ada kotak deteksi aktif. Aktifkan <strong>+ Gambar Kotak Manual</strong> jika perlu menambahkan kerusakan.
-              </div>
-            {:else}
-              <div class="space-y-2">
-                {#each stagedExisting as det, idx}
-                  {@const info = DAMAGE_CLASS_INFO[det.damage_class]}
-                  {@const isRejected = det.status === 'rejected'}
-                  {@const isHighlighted = highlightedIndex === idx}
-                  <div
-                    role="button"
-                    tabindex="0"
-                    onclick={() => (highlightedIndex = isHighlighted ? null : idx)}
-                    onkeydown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        highlightedIndex = isHighlighted ? null : idx;
-                      }
-                    }}
-                    class="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition {isHighlighted
-                      ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900'
-                      : isRejected
-                        ? 'border-slate-200 bg-slate-50/70 opacity-75'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'}"
-                  >
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span
-                        class="h-3 w-3 rounded-xs"
-                        style="background-color: {isRejected ? '#94a3b8' : info.color}"
-                      ></span>
-                      <span class="font-bold text-slate-900 {isRejected ? 'line-through' : ''}">
-                        {det.damage_class} · {info.labelId}
-                      </span>
-                      <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">
-                        {det.source === 'officer' ? 'Petugas' : `AI ${(det.confidence * 100).toFixed(0)}%`}
-                      </span>
-                      {#if isRejected}
-                        <span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                          Ditolak
-                        </span>
-                      {:else}
-                        <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                          Aktif
-                        </span>
-                      {/if}
-                      {#if det.stagedChanged}
-                        <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                          Draft
-                        </span>
-                      {/if}
-                    </div>
-
-                    <div class="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          toggleRejectExisting(det);
-                        }}
-                        class="rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition {isRejected
-                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'}"
-                      >
-                        {isRejected ? 'Pulihkan' : 'Tolak'}
-                      </button>
-                      <button
-                        type="button"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          stageDeleteExisting(det.id);
-                        }}
-                        class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100"
-                      >
-                        Hapus
-                      </button>
-                    </div>
-                  </div>
-                {/each}
-
-                {#each addedDetections as box, addIdx}
-                  {@const canvasIdx = stagedExisting.length + addIdx}
-                  {@const info = DAMAGE_CLASS_INFO[box.damage_class]}
-                  {@const isHighlighted = highlightedIndex === canvasIdx}
-                  <div
-                    class="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs {isHighlighted
-                      ? 'border-amber-600 bg-amber-50'
-                      : 'border-amber-200 bg-amber-50/50'}"
-                  >
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="h-3 w-3 rounded-xs" style="background-color: {info.color}"></span>
-                      <span class="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-950">
-                        Baru (Petugas)
-                      </span>
-                      <select
-                        value={box.damage_class}
-                        onchange={(e) =>
-                          updateAddedBoxClass(
-                            addIdx,
-                            (e.currentTarget as HTMLSelectElement).value as DamageClass,
-                          )}
-                        class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900"
-                      >
-                        {#each damageClasses as cls}
-                          <option value={cls}>{cls} — {DAMAGE_CLASS_INFO[cls].labelId}</option>
-                        {/each}
-                      </select>
-                      <span class="font-mono text-[11px] text-slate-500">
-                        [{box.x1.toFixed(2)}, {box.y1.toFixed(2)} &rarr; {box.x2.toFixed(2)}, {box.y2.toFixed(2)}]
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onclick={() => removeAddedBox(addIdx)}
-                      class="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </div>
         </div>
 
         <!-- Metadata Card -->
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+        <div class="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <h2 class="text-base font-bold text-slate-900">Informasi Lokasi &amp; Waktu</h2>
           <dl class="grid gap-3 text-xs sm:grid-cols-2">
             <div>
@@ -572,7 +344,7 @@
       <!-- Right Column: Priority Breakdown, Verification Form, Inspections -->
       <div class="space-y-6 lg:col-span-5">
         <!-- Priority Score Breakdown -->
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-base font-bold text-slate-900">Rincian Skor Prioritas</h2>
             <PriorityBadge
@@ -581,59 +353,49 @@
             />
           </div>
 
-          <div class="space-y-3 text-xs">
-            <div>
-              <div class="mb-1 flex items-center justify-between">
-                <span class="font-semibold text-slate-700">
-                  Faktor Keparahan (S)
+          <div class="divide-y divide-slate-100 text-xs">
+            <div class="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+              <span class="font-semibold text-slate-700">Faktor Keparahan</span>
+              <div class="flex flex-wrap items-center justify-end gap-1.5">
+                {#if report.verified_severity}
+                  <span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                    Petugas
+                  </span>
+                {:else}
+                  <span class="inline-flex items-center rounded-full border border-indigo-200 bg-gradient-to-r from-sky-50 via-indigo-50 to-purple-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-800">
+                    AI
+                  </span>
+                {/if}
+                <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold {SEVERITY_INFO[effectiveSeverity].badgeClass}">
+                  {SEVERITY_INFO[effectiveSeverity].labelId}
                 </span>
-                <span class="font-mono font-bold text-slate-900">
+                <span class="min-w-[3.25rem] text-right font-mono text-sm font-bold tabular-nums {severityTextClass(effectiveSeverity)}">
                   {(report.priority_breakdown.severity_factor * 100).toFixed(0)}%
-                  · {SEVERITY_INFO[report.priority_breakdown.effective_severity].labelId}
-                  ({report.verified_severity ? 'Petugas' : 'AI'})
                 </span>
-              </div>
-              <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  class="h-full rounded-full bg-red-500"
-                  style="width: {Math.round(report.priority_breakdown.severity_factor * 100)}%"
-                ></div>
               </div>
             </div>
 
-            <div>
-              <div class="mb-1 flex items-center justify-between">
-                <span class="font-semibold text-slate-700">
-                  Faktor Lalu Lintas (T)
+            <div class="flex items-center justify-between gap-3 py-2.5">
+              <span class="font-semibold text-slate-700">Faktor Lalu Lintas</span>
+              <div class="flex flex-wrap items-center justify-end gap-1.5">
+                <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold {trafficBadgeClass(reportTraffic)}">
+                  {TRAFFIC_INFO[reportTraffic]?.labelId ?? report.traffic_level}
                 </span>
-                <span class="font-mono font-bold text-slate-900">
+                <span class="min-w-[3.25rem] text-right font-mono text-sm font-bold tabular-nums {trafficTextClass(reportTraffic)}">
                   {(report.priority_breakdown.traffic_factor * 100).toFixed(0)}%
-                  · {TRAFFIC_INFO[report.traffic_level as TrafficLevel]?.labelId ?? report.traffic_level}
                 </span>
-              </div>
-              <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  class="h-full rounded-full bg-amber-500"
-                  style="width: {Math.round(report.priority_breakdown.traffic_factor * 100)}%"
-                ></div>
               </div>
             </div>
 
-            <div>
-              <div class="mb-1 flex items-center justify-between">
-                <span class="font-semibold text-slate-700">
-                  Faktor Umur Laporan (A)
+            <div class="flex items-center justify-between gap-3 py-2.5 last:pb-0">
+              <span class="font-semibold text-slate-700">Faktor Umur Laporan</span>
+              <div class="flex flex-wrap items-center justify-end gap-1.5">
+                <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold {ageBadgeClass(ageFactor)}">
+                  {report.priority_breakdown.days_elapsed} hari
                 </span>
-                <span class="font-mono font-bold text-slate-900">
-                  {(report.priority_breakdown.age_factor * 100).toFixed(0)}%
-                  ({report.priority_breakdown.days_elapsed} hari)
+                <span class="min-w-[3.25rem] text-right font-mono text-sm font-bold tabular-nums {ageTextClass(ageFactor)}">
+                  {(ageFactor * 100).toFixed(0)}%
                 </span>
-              </div>
-              <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  class="h-full rounded-full bg-indigo-500"
-                  style="width: {Math.round(report.priority_breakdown.age_factor * 100)}%"
-                ></div>
               </div>
             </div>
           </div>
@@ -642,74 +404,40 @@
         <!-- Officer HITL Verification Form -->
         <form
           onsubmit={handleVerifySubmit}
-          class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4"
+          class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
         >
           <h2 class="text-base font-bold text-slate-900">Keputusan &amp; Verifikasi Petugas</h2>
 
-          {#if saveError}
+          {#if entry.saveError}
             <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
-              {saveError}
+              {entry.saveError}
             </div>
           {/if}
 
-          {#if saveSuccess}
+          {#if entry.saveSuccess}
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-              {saveSuccess}
+              {entry.saveSuccess}
             </div>
           {/if}
 
-          <div>
-            <div class="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-700">
-              <span>Keparahan Terverifikasi</span>
-              <span class="font-normal text-slate-500">
-                Saran AI: {SEVERITY_INFO[report.ai_severity as SeverityLevel]?.labelId ?? report.ai_severity}
-              </span>
-            </div>
-            <div class="grid grid-cols-4 gap-1.5">
-              <button
-                type="button"
-                onclick={() => (severitySelection = 'auto')}
-                class="rounded-xl border px-2 py-2 text-xs font-semibold transition {severitySelection === 'auto'
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}"
-              >
-                Otomatis AI
-              </button>
-              {#each (['rendah', 'sedang', 'berat'] as SeverityLevel[]) as level}
-                <button
-                  type="button"
-                  onclick={() => (severitySelection = level)}
-                  class="rounded-xl border px-2 py-2 text-xs font-semibold transition {severitySelection === level
-                    ? 'border-amber-500 bg-amber-500 text-slate-950'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
-                >
-                  {SEVERITY_INFO[level].labelId}
-                </button>
-              {/each}
-            </div>
-          </div>
+          <IntensityDropdown
+            label="Keparahan Terverifikasi"
+            value={entry.severitySelection}
+            options={severityOptions}
+            onChange={(next) => (entry.severitySelection = next as 'auto' | SeverityLevel)}
+          />
 
-          <div>
-            <div class="mb-1.5 text-xs font-semibold text-slate-700">Kepadatan Lalu Lintas</div>
-            <div class="grid grid-cols-3 gap-1.5">
-              {#each (['rendah', 'sedang', 'tinggi'] as TrafficLevel[]) as level}
-                <button
-                  type="button"
-                  onclick={() => (trafficLevel = level)}
-                  class="rounded-xl border px-2.5 py-2 text-xs font-semibold transition {trafficLevel === level
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
-                >
-                  {TRAFFIC_INFO[level].labelId}
-                </button>
-              {/each}
-            </div>
-          </div>
+          <IntensityDropdown
+            label="Kepadatan Lalu Lintas"
+            value={entry.trafficLevel}
+            options={trafficOptions}
+            onChange={(next) => (entry.trafficLevel = next as TrafficLevel)}
+          />
 
           <label class="block">
             <span class="mb-1.5 block text-xs font-semibold text-slate-700">Status Laporan</span>
             <select
-              bind:value={status}
+              bind:value={entry.status}
               class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-amber-500 focus:outline-none"
             >
               {#each statusKeys as key}
@@ -724,18 +452,18 @@
             </span>
             <input
               type="date"
-              bind:value={nextInspectionDate}
+              bind:value={entry.nextInspectionDate}
               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none"
             />
           </label>
 
           <label class="block">
             <span class="mb-1.5 block text-xs font-semibold text-slate-700">
-              Catatan Verifikasi / Tindak Lanjut Petugas
+              Catatan
             </span>
             <textarea
               rows="3"
-              bind:value={officerNotes}
+              bind:value={entry.officerNotes}
               placeholder="Mis. Perlu penambalan aspal hotmix segera sebelum jam sibuk..."
               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none"
             ></textarea>
@@ -743,15 +471,15 @@
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={entry.saving}
             class="w-full rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950 shadow-xs transition hover:bg-amber-400 disabled:opacity-60"
           >
-            {saving ? 'Menyimpan Verifikasi...' : 'Simpan Verifikasi & Hitung Ulang Prioritas'}
+            {entry.saving ? 'Mencatat...' : 'Catat'}
           </button>
         </form>
 
         <!-- Re-inspection History Card -->
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+        <div class="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-base font-bold text-slate-900">
               Riwayat Inspeksi Ulang ({report.inspections.length})
@@ -765,7 +493,7 @@
           {:else}
             <div class="space-y-3">
               {#each report.inspections as ins}
-                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+                <div class="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="font-semibold text-slate-900">
                       Jadwal: {formatDateOnly(ins.scheduled_date)}
