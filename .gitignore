@@ -1,3 +1,7 @@
+# Local docs / workspace notes
+GEMINI.md
+PLAN.md
+
 # Python / Backend
 .venv/
 __pycache__/
@@ -7,15 +11,13 @@ __pycache__/
 .env
 backend/jalansiaga.db
 backend/jalansiaga.db-*
-backend/uploads/reports/
-backend/uploads/inspections/
-backend/uploads/samples/
+backend/tests/
+backend/uploads/
 backend/models/*.onnx
 !backend/models/yolo26.onnx
 
 # Keep placeholder files
 !backend/models/.gitkeep
-!backend/uploads/.gitkeep
 
 # Frontend
 frontend/node_modules/
@@ -23,12 +25,8 @@ frontend/dist/
 .vite/
 *.local
 
-# Training artifacts (local only)
-training/.venv/
-training/data/
-training/runs/
-training/*.pt
-training/*.onnx
+# Training (local only)
+training/
 
 # OS / Editor
 .DS_Store
