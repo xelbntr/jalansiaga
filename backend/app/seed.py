@@ -330,8 +330,10 @@ def seed_sample_data(
             officer_notes=item["officer_notes"],
             next_inspection_date=next_inspection_date,
             created_at=created_at,
+            updated_at=resolved_at or verified_at,
             verified_at=verified_at,
             resolved_at=resolved_at,
+            is_sample=True,
         )
         session.add(report)
         session.flush()

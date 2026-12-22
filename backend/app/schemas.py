@@ -118,8 +118,10 @@ class ReportSummaryOut(BaseModel):
     priority_tier: str
     next_inspection_date: Optional[date] = None
     created_at: datetime
+    updated_at: Optional[datetime] = None
     verified_at: Optional[datetime] = None
     resolved_at: Optional[datetime] = None
+    is_sample: bool = False
     detection_count: int
     damage_classes: list[str]
     days_elapsed: int
@@ -144,8 +146,10 @@ class ReportDetailOut(BaseModel):
     officer_notes: Optional[str] = None
     next_inspection_date: Optional[date] = None
     created_at: datetime
+    updated_at: Optional[datetime] = None
     verified_at: Optional[datetime] = None
     resolved_at: Optional[datetime] = None
+    is_sample: bool = False
     detections: list[DetectionOut]
     inspections: list[InspectionOut]
     priority_breakdown: PriorityBreakdownOut
@@ -169,6 +173,7 @@ class ReportTrackOut(BaseModel):
     officer_notes: Optional[str] = None
     next_inspection_date: Optional[date] = None
     created_at: datetime
+    updated_at: Optional[datetime] = None
     verified_at: Optional[datetime] = None
     resolved_at: Optional[datetime] = None
     detections: list[DetectionOut]
@@ -193,3 +198,8 @@ class ReportVerifyRequest(BaseModel):
     restored_detection_ids: list[int] = Field(default_factory=list)
     deleted_detection_ids: list[int] = Field(default_factory=list)
     added_detections: list[DetectionInput] = Field(default_factory=list)
+
+
+class DeleteReportResponse(BaseModel):
+    deleted: bool
+    id: int

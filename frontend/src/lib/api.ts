@@ -147,3 +147,9 @@ export function verifyReport(
     body: JSON.stringify(payload),
   });
 }
+
+export function deleteReport(reportId: number): Promise<{ deleted: boolean; id: number }> {
+  return requestJson<{ deleted: boolean; id: number }>(`/api/reports/${reportId}`, {
+    method: 'DELETE',
+  });
+}

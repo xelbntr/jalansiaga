@@ -145,12 +145,28 @@
 
   async function copyTrackingCode() {
     if (!reportPageState.submittedReport) return;
+    const code = reportPageState.submittedReport.tracking_code;
     try {
-      await navigator.clipboard.writeText(reportPageState.submittedReport.tracking_code);
+      await navigator.clipboard.writeText(code);
       reportPageState.copiedCode = true;
       window.setTimeout(() => (reportPageState.copiedCode = false), 2500);
     } catch {
-      reportPageState.copiedCode = false;
+      try {
+        const temp = document.createElement('textarea');
+        temp.value = code;
+        temp.style.position = 'fixed';
+        temp.style.opacity = '0';
+        document.body.appendChild(temp);
+        temp.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(temp);
+        reportPageState.copiedCode = copied;
+        if (copied) {
+          window.setTimeout(() => (reportPageState.copiedCode = false), 2500);
+        }
+      } catch {
+        reportPageState.copiedCode = false;
+      }
     }
   }
 
@@ -416,9 +432,22 @@
           <button
             type="button"
             onclick={copyTrackingCode}
-            class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50"
+            aria-label={reportPageState.copiedCode ? 'Kode tersalin' : 'Salin kode pelacakan'}
+            title={reportPageState.copiedCode ? 'Kode tersalin' : 'Salin kode pelacakan'}
+            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-300 bg-white transition hover:bg-emerald-50 {reportPageState.copiedCode
+              ? 'text-emerald-600'
+              : 'text-emerald-800'}"
           >
-            {reportPageState.copiedCode ? 'Tersalin!' : 'Salin Kode'}
+            {#if reportPageState.copiedCode}
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            {:else}
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+              </svg>
+            {/if}
           </button>
         </div>
       </div>

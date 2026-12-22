@@ -199,6 +199,11 @@ class TrackPageState {
   errorMsg = $state<string | null>(null);
   report = $state<ReportTrackOut | null>(null);
   lastRouteCode: string | null = null;
+  dirty = $state(false);
+
+  markDirty(): void {
+    this.dirty = true;
+  }
 }
 
 class DashboardPageState {
@@ -255,6 +260,10 @@ class ReportDetailStateStore {
       this.entries[id] = new ReportDetailEntry();
     }
     return this.entries[id];
+  }
+
+  remove(id: number): void {
+    delete this.entries[id];
   }
 }
 

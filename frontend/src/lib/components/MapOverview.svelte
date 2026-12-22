@@ -75,6 +75,26 @@
             .join(' ')
         : '<span style="font-size:11px;color:#64748b;">Tidak ada kerusakan aktif</span>';
 
+    const actionHtml = report.is_sample
+      ? `<button
+          type="button"
+          disabled
+          aria-label="Laporan terkunci"
+          title="Laporan terkunci"
+          style="width:100%;padding:6px 10px;border-radius:8px;background:#f1f5f9;color:#94a3b8;font-size:12px;font-weight:600;border:1px solid #e2e8f0;cursor:not-allowed;display:inline-flex;align-items:center;justify-content:center;gap:6px;"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </button>`
+      : `<button
+          type="button"
+          data-open-report-id="${report.id}"
+          aria-label="Buka detail laporan"
+          title="Buka detail laporan"
+          style="width:100%;padding:6px 10px;border-radius:8px;background:#0f172a;color:#ffffff;font-size:12px;font-weight:600;border:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg>
+        </button>`;
+
     return `
       <div style="min-width:220px;max-width:260px;font-family:Inter,system-ui,sans-serif;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
@@ -87,13 +107,7 @@
         <div style="font-size:12px;font-weight:600;color:#1e293b;margin-bottom:4px;line-height:1.35;">${escapeHtml(report.address)}</div>
         <div style="font-size:11px;color:#475569;margin-bottom:6px;">Status: <strong>${escapeHtml(statusMeta.labelId)}</strong> · Umur: ${report.days_elapsed} hari</div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">${classesHtml}</div>
-        <button
-          type="button"
-          data-open-report-id="${report.id}"
-          style="width:100%;padding:6px 10px;border-radius:8px;background:#0f172a;color:#ffffff;font-size:12px;font-weight:600;border:none;cursor:pointer;"
-        >
-          Buka Verifikasi
-        </button>
+        ${actionHtml}
       </div>
     `;
   }

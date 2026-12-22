@@ -13,6 +13,7 @@
     SEVERITY_INFO,
     STATUS_INFO,
     TRAFFIC_INFO,
+    formatDateTimeId,
     type DamageClass,
     type ReportStatus,
     type ReportSummaryOut,
@@ -449,7 +450,12 @@
                   </td>
 
                   <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                    {row.days_elapsed} hari
+                    <div>{row.days_elapsed} hari</div>
+                    {#if row.updated_at}
+                      <div class="mt-0.5 text-[10px] text-slate-400">
+                        Diperbarui {formatDateTimeId(row.updated_at)}
+                      </div>
+                    {/if}
                   </td>
 
                   <td class="whitespace-nowrap px-4 py-3">
@@ -463,16 +469,39 @@
                   </td>
 
                   <td class="whitespace-nowrap px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onclick={(e) => {
-                        e.stopPropagation();
-                        router.navigate(`/dashboard/laporan/${row.id}`);
-                      }}
-                      class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
-                    >
-                      Verifikasi
-                    </button>
+                    {#if row.is_sample}
+                      <button
+                        type="button"
+                        disabled
+                        aria-label="Laporan terkunci"
+                        title="Laporan terkunci"
+                        onclick={(e) => e.stopPropagation()}
+                        class="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-400"
+                      >
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                          <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                          />
+                        </svg>
+                      </button>
+                    {:else}
+                      <button
+                        type="button"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          router.navigate(`/dashboard/laporan/${row.id}`);
+                        }}
+                        aria-label="Buka detail laporan"
+                        title="Buka detail laporan"
+                        class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white transition hover:bg-slate-800"
+                      >
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M9 7h8v8" />
+                        </svg>
+                      </button>
+                    {/if}
                   </td>
                 </tr>
               {/each}
@@ -494,7 +523,12 @@
         reports={dashboardPageState.reports}
         selectedReportId={dashboardPageState.selectedReportId}
         onSelectReport={(id) => (dashboardPageState.selectedReportId = id)}
-        onOpenReport={(id) => router.navigate(`/dashboard/laporan/${id}`)}
+        onOpenReport={(id) => {
+          const target = dashboardPageState.reports.find((r) => r.id === id);
+          if (target && !target.is_sample) {
+            router.navigate(`/dashboard/laporan/${id}`);
+          }
+        }}
         heightClass="h-[580px]"
       />
     </div>

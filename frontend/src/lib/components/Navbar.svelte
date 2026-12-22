@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getHealth } from '../api';
   import { isOfficerPage, router } from '../router.svelte';
+  import { workerAuth } from '../stores/auth.svelte';
   import type { HealthResponse } from '../types';
 
   let health = $state<HealthResponse | null>(null);
@@ -51,6 +52,15 @@
     router.navigate(path);
   }
 
+  function handleLogout() {
+    mobileOpen = false;
+    infoOpen = false;
+    workerAuth.logout();
+    if (isOfficerPage(router.current.page)) {
+      router.navigate('/');
+    }
+  }
+
   const navItems: Array<{ path: string; label: string; page: 'report' | 'track' | 'dashboard' }> = [
     { path: '/', label: 'Lapor Jalan', page: 'report' },
     { path: '/lacak', label: 'Lacak Laporan', page: 'track' },
@@ -75,23 +85,63 @@
 
     <nav class="hidden items-center justify-self-center gap-7 md:flex" aria-label="Navigasi utama">
       {#each navItems as item}
+        {@const locked = item.page === 'dashboard' && !workerAuth.isAuthenticated}
         {@const active =
           item.page === 'dashboard'
             ? isOfficerPage(router.current.page)
             : router.current.page === item.page}
-        <a
-          href={item.path}
-          onclick={(e) => go(item.path, e)}
-          class="relative px-1 py-2 text-sm transition after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors {active
-            ? 'font-semibold text-slate-900 after:bg-amber-500'
-            : 'font-medium text-slate-600 hover:text-slate-900 after:bg-transparent hover:after:bg-slate-300'}"
-        >
-          {item.label}
-        </a>
+        {#if locked}
+          <span
+            aria-disabled="true"
+            title="Login petugas untuk mengakses dashboard"
+            class="inline-flex cursor-not-allowed select-none items-center gap-1.5 px-1 py-2 text-sm font-medium text-slate-400"
+          >
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+              />
+            </svg>
+            {item.label}
+          </span>
+        {:else}
+          <a
+            href={item.path}
+            onclick={(e) => go(item.path, e)}
+            class="relative px-1 py-2 text-sm transition after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors {active
+              ? 'font-semibold text-slate-900 after:bg-amber-500'
+              : 'font-medium text-slate-600 hover:text-slate-900 after:bg-transparent hover:after:bg-slate-300'}"
+          >
+            {item.label}
+          </a>
+        {/if}
       {/each}
     </nav>
 
     <div class="flex items-center gap-2 justify-self-end">
+      {#if !workerAuth.isAuthenticated}
+        <button
+          type="button"
+          onclick={() => {
+            mobileOpen = false;
+            infoOpen = false;
+            workerAuth.openLogin('/dashboard');
+          }}
+          class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+        >
+          Login
+        </button>
+      {:else}
+        <button
+          type="button"
+          onclick={handleLogout}
+          class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+        >
+          Keluar
+        </button>
+      {/if}
+
       <button
         type="button"
         class="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 md:hidden"
@@ -221,19 +271,37 @@
     <div class="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
       <div class="flex flex-col gap-1">
         {#each navItems as item}
+          {@const locked = item.page === 'dashboard' && !workerAuth.isAuthenticated}
           {@const active =
             item.page === 'dashboard'
               ? isOfficerPage(router.current.page)
               : router.current.page === item.page}
-          <a
-            href={item.path}
-            onclick={(e) => go(item.path, e)}
-            class="border-b-2 px-1 py-2 text-sm transition {active
-              ? 'border-amber-500 font-semibold text-slate-900'
-              : 'border-transparent font-medium text-slate-600 hover:text-slate-900'}"
-          >
-            {item.label}
-          </a>
+          {#if locked}
+            <span
+              aria-disabled="true"
+              title="Login petugas untuk mengakses dashboard"
+              class="inline-flex cursor-not-allowed select-none items-center gap-1.5 border-b-2 border-transparent px-1 py-2 text-sm font-medium text-slate-400"
+            >
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                />
+              </svg>
+              {item.label}
+            </span>
+          {:else}
+            <a
+              href={item.path}
+              onclick={(e) => go(item.path, e)}
+              class="border-b-2 px-1 py-2 text-sm transition {active
+                ? 'border-amber-500 font-semibold text-slate-900'
+                : 'border-transparent font-medium text-slate-600 hover:text-slate-900'}"
+            >
+              {item.label}
+            </a>
+          {/if}
         {/each}
       </div>
     </div>

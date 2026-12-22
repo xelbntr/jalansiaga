@@ -93,8 +93,10 @@ export interface ReportSummaryOut {
   priority_tier: PriorityTier;
   next_inspection_date: string | null;
   created_at: string;
+  updated_at: string | null;
   verified_at: string | null;
   resolved_at: string | null;
+  is_sample: boolean;
   detection_count: number;
   damage_classes: DamageClass[];
   days_elapsed: number;
@@ -119,8 +121,10 @@ export interface ReportDetailOut {
   officer_notes: string | null;
   next_inspection_date: string | null;
   created_at: string;
+  updated_at: string | null;
   verified_at: string | null;
   resolved_at: string | null;
+  is_sample: boolean;
   detections: DetectionOut[];
   inspections: InspectionOut[];
   priority_breakdown: PriorityBreakdownOut;
@@ -144,6 +148,7 @@ export interface ReportTrackOut {
   officer_notes: string | null;
   next_inspection_date: string | null;
   created_at: string;
+  updated_at: string | null;
   verified_at: string | null;
   resolved_at: string | null;
   detections: DetectionOut[];
@@ -412,3 +417,14 @@ export const CONDITION_INFO: Record<
     badgeClass: 'bg-red-100 text-red-800 border-red-200',
   },
 };
+
+export function formatDateTimeId(iso: string | null): string {
+  if (!iso) return '-';
+  const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(iso) ? iso : `${iso}Z`;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleString('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}

@@ -14,6 +14,7 @@ from app.engine.base import DetectionItem
 from app.geocoding import reverse_geocode
 from app.models import Detection, Inspection, PriorityConfig, Report, utcnow
 from app.schemas import (
+    DeleteReportResponse,
     DetectionInput,
     DetectionOut,
     DetectPreviewResponse,
@@ -114,8 +115,10 @@ def _build_report_detail(
         officer_notes=report.officer_notes,
         next_inspection_date=report.next_inspection_date,
         created_at=report.created_at,
+        updated_at=report.updated_at,
         verified_at=report.verified_at,
         resolved_at=report.resolved_at,
+        is_sample=report.is_sample,
         detections=[DetectionOut.model_validate(d) for d in detections_sorted],
         inspections=[
             _build_inspection_out(ins, today) for ins in inspections_sorted
@@ -290,6 +293,7 @@ async def create_report(
         traffic_level=traffic_level,
         status="pending_verification",
         created_at=now,
+        is_sample=False,
     )
     session.add(report)
     session.flush()
@@ -364,6 +368,7 @@ def track_report(
         officer_notes=report.officer_notes,
         next_inspection_date=report.next_inspection_date,
         created_at=report.created_at,
+        updated_at=report.updated_at,
         verified_at=report.verified_at,
         resolved_at=report.resolved_at,
         detections=active_detections,
@@ -479,8 +484,10 @@ def list_reports(
                 priority_tier=report.priority_tier,
                 next_inspection_date=report.next_inspection_date,
                 created_at=report.created_at,
+                updated_at=report.updated_at,
                 verified_at=report.verified_at,
                 resolved_at=report.resolved_at,
+                is_sample=report.is_sample,
                 detection_count=len(active_dets),
                 damage_classes=seen_classes,
                 days_elapsed=days_elapsed,
@@ -497,6 +504,11 @@ def get_report_detail(
     now = utcnow()
     config = _get_priority_config(session)
     report = _load_report_or_404(session, report_id)
+    if report.is_sample:
+        raise HTTPException(
+            status_code=403,
+            detail="Laporan contoh ini terkunci dan tidak dapat dibuka.",
+        )
     if report.status in ACTIVE_STATUSES:
         apply_priority_to_report(report, report.detections, config, now=now)
         session.commit()
@@ -512,6 +524,11 @@ def verify_report(
     """Officer Human-in-the-Loop verification, bounding-box editing, and status update."""
     now = utcnow()
     report = _load_report_or_404(session, report_id)
+    if report.is_sample:
+        raise HTTPException(
+            status_code=403,
+            detail="Laporan contoh ini terkunci dan tidak dapat diubah.",
+        )
     det_by_id = {d.id: d for d in report.detections if d.id is not None}
 
     for det_id in payload.rejected_detection_ids:
@@ -582,9 +599,48 @@ def verify_report(
         elif payload.status in ACTIVE_STATUSES:
             report.resolved_at = None
 
+    report.updated_at = now
     config = _get_priority_config(session)
     apply_priority_to_report(report, report.detections, config, now=now)
     session.commit()
 
     refreshed = _load_report_or_404(session, report_id)
     return _build_report_detail(refreshed, config, now=now)
+
+
+@router.delete("/reports/{report_id}", response_model=DeleteReportResponse)
+def delete_report(
+    report_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> DeleteReportResponse:
+    """Permanently delete a non-sample report, its child records, and uploaded files."""
+    report = _load_report_or_404(session, report_id)
+    if report.is_sample:
+        raise HTTPException(
+            status_code=403,
+            detail="Laporan contoh tidak dapat dihapus.",
+        )
+
+    rel_paths = [report.image_path] + [
+        ins.followup_image_path
+        for ins in report.inspections
+        if ins.followup_image_path
+    ]
+
+    session.delete(report)
+    session.commit()
+
+    uploads_root = request.app.state.settings.uploads_dir.resolve()
+    for rel_path in rel_paths:
+        cleaned = (rel_path or "").replace("\\", "/").lstrip("/")
+        if not cleaned or cleaned.startswith("samples/"):
+            continue
+        candidate = (uploads_root / cleaned).resolve()
+        if candidate.is_relative_to(uploads_root):
+            try:
+                candidate.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    return DeleteReportResponse(deleted=True, id=report_id)

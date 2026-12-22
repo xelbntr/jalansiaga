@@ -35,8 +35,10 @@ class Report(SQLModel, table=True):
     officer_notes: Optional[str] = Field(default=None)
     next_inspection_date: Optional[date] = Field(default=None)
     created_at: datetime = Field(default_factory=utcnow, index=True)
+    updated_at: Optional[datetime] = Field(default=None)
     verified_at: Optional[datetime] = Field(default=None)
     resolved_at: Optional[datetime] = Field(default=None)
+    is_sample: bool = Field(default=False, index=True)
 
     detections: list["Detection"] = Relationship(
         back_populates="report",

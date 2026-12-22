@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { ApiError, trackReport, uploadUrl } from '../lib/api';
   import BBoxCanvas from '../lib/components/BBoxCanvas.svelte';
   import PriorityBadge from '../lib/components/PriorityBadge.svelte';
@@ -10,6 +11,7 @@
     SEVERITY_INFO,
     STATUS_INFO,
     TRAFFIC_INFO,
+    formatDateTimeId,
     type ConditionStatus,
   } from '../lib/types';
 
@@ -43,8 +45,10 @@
 
     trackPageState.loading = true;
     trackPageState.errorMsg = null;
+    trackPageState.dirty = false;
     try {
       trackPageState.report = await trackReport(cleaned);
+      trackPageState.dirty = false;
     } catch (err) {
       trackPageState.report = null;
       trackPageState.errorMsg =
@@ -64,12 +68,14 @@
     }
   });
 
+  onMount(() => {
+    if (trackPageState.dirty && trackPageState.report) {
+      void lookupCode(trackPageState.report.tracking_code, false);
+    }
+  });
+
   function formatDateTime(iso: string | null): string {
-    if (!iso) return '-';
-    return new Date(iso).toLocaleString('id-ID', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
+    return formatDateTimeId(iso);
   }
 
   function formatDateOnly(iso: string | null): string {
@@ -136,6 +142,12 @@
               {#if report.reporter_name}
                 · oleh {report.reporter_name}
               {/if}
+            </p>
+            <p class="mt-0.5 text-xs text-slate-500">
+              Terakhir diperbarui:
+              <span class="font-medium text-slate-700">
+                {report.updated_at ? formatDateTime(report.updated_at) : 'Belum ada pembaruan'}
+              </span>
             </p>
           </div>
           <PriorityBadge tier={report.priority_tier} score={report.priority_score} />
@@ -221,6 +233,12 @@
                 <dt class="text-xs text-slate-500">Koordinat GPS</dt>
                 <dd class="mt-0.5 font-mono text-xs text-slate-700">
                   {report.latitude.toFixed(5)}, {report.longitude.toFixed(5)}
+                </dd>
+              </div>
+              <div class="col-span-2">
+                <dt class="text-xs text-slate-500">Terakhir Diperbarui</dt>
+                <dd class="mt-0.5 text-xs font-medium text-slate-800">
+                  {report.updated_at ? formatDateTime(report.updated_at) : 'Belum ada pembaruan'}
                 </dd>
               </div>
             </dl>

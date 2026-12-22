@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ApiError, getReportDetail, uploadUrl, verifyReport } from '../lib/api';
+  import { ApiError, deleteReport, getReportDetail, uploadUrl, verifyReport } from '../lib/api';
   import BBoxCanvas from '../lib/components/BBoxCanvas.svelte';
   import IntensityDropdown, {
     type DropdownOption,
@@ -9,6 +9,7 @@
   import {
     dashboardPageState,
     reportDetailState,
+    trackPageState,
     type ReportDetailEntry,
   } from '../lib/stores/pageState.svelte';
   import {
@@ -16,6 +17,7 @@
     SEVERITY_INFO,
     STATUS_INFO,
     TRAFFIC_INFO,
+    formatDateTimeId,
     type ConditionStatus,
     type ReportStatus,
     type ReportVerifyRequest,
@@ -30,6 +32,10 @@
   let { reportId }: Props = $props();
 
   const entry = $derived(reportDetailState.getOrCreate(reportId));
+
+  let confirmDeleteOpen = $state(false);
+  let deleting = $state(false);
+  let deleteError = $state<string | null>(null);
 
   async function loadReport(id: number, target: ReportDetailEntry) {
     if (!Number.isFinite(id) || id <= 0) {
@@ -211,6 +217,9 @@
       target.report = updated;
       target.syncFromReport(updated);
       dashboardPageState.markDirty();
+      if (trackPageState.report?.tracking_code === updated.tracking_code) {
+        trackPageState.markDirty();
+      }
       target.saveSuccess = `Catatan tersimpan. Skor prioritas terbaru: ${updated.priority_score.toFixed(1)} (${updated.priority_tier.toUpperCase()}).`;
     } catch (err) {
       target.saveError =
@@ -223,11 +232,33 @@
   }
 
   function formatDateTime(iso: string | null): string {
-    if (!iso) return '-';
-    return new Date(iso).toLocaleString('id-ID', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
+    return formatDateTimeId(iso);
+  }
+
+  async function handleConfirmDelete() {
+    const target = entry.report;
+    if (!target || deleting) return;
+    deleting = true;
+    deleteError = null;
+    try {
+      await deleteReport(target.id);
+      reportDetailState.remove(target.id);
+      dashboardPageState.reports = dashboardPageState.reports.filter((r) => r.id !== target.id);
+      if (dashboardPageState.selectedReportId === target.id) {
+        dashboardPageState.selectedReportId = null;
+      }
+      dashboardPageState.markDirty();
+      if (trackPageState.report?.tracking_code === target.tracking_code) {
+        trackPageState.report = null;
+      }
+      confirmDeleteOpen = false;
+      router.navigate('/dashboard');
+    } catch (err) {
+      deleteError =
+        err instanceof ApiError ? err.detail : 'Gagal menghapus laporan.';
+    } finally {
+      deleting = false;
+    }
   }
 
   function formatDateOnly(iso: string | null): string {
@@ -291,11 +322,32 @@
           {#if report.reporter_name}
             · oleh {report.reporter_name}
           {/if}
+          {#if report.updated_at}
+            · Diperbarui {formatDateTime(report.updated_at)}
+          {/if}
         </p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
         <PriorityBadge tier={report.priority_tier} score={report.priority_score} />
+        <button
+          type="button"
+          onclick={() => {
+            deleteError = null;
+            confirmDeleteOpen = true;
+          }}
+          aria-label="Hapus laporan"
+          title="Hapus laporan"
+          class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+        >
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+            />
+          </svg>
+        </button>
       </div>
     </div>
 
@@ -336,6 +388,10 @@
             <div>
               <dt class="text-slate-500">Waktu Selesai</dt>
               <dd class="mt-0.5 font-medium text-slate-800">{formatDateTime(report.resolved_at)}</dd>
+            </div>
+            <div>
+              <dt class="text-slate-500">Terakhir Diperbarui</dt>
+              <dd class="mt-0.5 font-medium text-slate-800">{formatDateTime(report.updated_at)}</dd>
             </div>
           </dl>
         </div>
@@ -548,3 +604,57 @@
     </div>
   {/if}
 </section>
+
+{#if confirmDeleteOpen && entry.report}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+    onclick={(e) => {
+      if (e.target === e.currentTarget && !deleting) {
+        confirmDeleteOpen = false;
+      }
+    }}
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-report-title"
+      class="w-full max-w-sm space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+    >
+      <div>
+        <h2 id="delete-report-title" class="text-lg font-bold text-slate-900">
+          Hapus Laporan?
+        </h2>
+        <p class="mt-1.5 text-sm text-slate-600">
+          Laporan <span class="font-mono font-bold text-slate-900">{entry.report.tracking_code}</span> beserta foto dan riwayatnya akan dihapus permanen.
+        </p>
+      </div>
+
+      {#if deleteError}
+        <div class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+          {deleteError}
+        </div>
+      {/if}
+
+      <div class="flex items-center gap-2.5 pt-1">
+        <button
+          type="button"
+          disabled={deleting}
+          onclick={() => (confirmDeleteOpen = false)}
+          class="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+        >
+          Batal
+        </button>
+        <button
+          type="button"
+          disabled={deleting}
+          onclick={handleConfirmDelete}
+          class="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-red-700 disabled:opacity-60"
+        >
+          {deleting ? 'Menghapus...' : 'Hapus'}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
